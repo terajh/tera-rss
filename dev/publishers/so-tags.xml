@@ -4,7 +4,196 @@
     <title>dev RSS - Stack Overflow Tags</title>
     <link>https://stackoverflow.com/</link>
     <description>Stack Overflow Tags RSS 피드</description>
-    <lastBuildDate>Fri, 27 Nov 2026 23:46:11 GMT</lastBuildDate>
+    <lastBuildDate>Sat, 28 Nov 2026 22:33:14 GMT</lastBuildDate>
+    <item>
+      <title>retrieving all comments on posts</title>
+      <link>https://stackoverflow.com/questions/80019218/retrieving-all-comments-on-posts</link>
+      <guid>https://stackoverflow.com/questions/80019218/retrieving-all-comments-on-posts</guid>
+      <pubDate>Sat, 28 Nov 2026 16:54:31 GMT</pubDate>
+      <content:encoded>
+        &lt;p&gt;I want to retrieve the comments that belong to a specific post.&lt;/p&gt;
+        &lt;p&gt;but I don&apos;t know how to do this with Vue.js&lt;/p&gt;
+        &lt;p&gt;I have a dropdown list of posts from which a specific post can be selected. When the &amp;quot;submit&amp;quot; button is clicked, I want to retrieve the comments for that particular post.&lt;/p&gt;
+        &lt;p&gt;However, the post ID always defaults to the first item in the dropdown list, and the comments for the selected post are not being displayed on the page.&lt;/p&gt;
+        &lt;p&gt;How can I fix this?&lt;/p&gt;
+        &lt;pre&gt;&lt;code&gt;&amp;lt;template&amp;gt;
+        &amp;lt;div class=&amp;quot;container&amp;quot;&amp;gt;
+        &amp;lt;div class=&amp;quot;row justify-content-center&amp;quot;&amp;gt;
+        &amp;lt;div class=&amp;quot;col-md-8&amp;quot;&amp;gt;
+        &amp;lt;div id=&amp;quot;notification&amp;quot;&amp;gt;
+        
+        &amp;lt;/div&amp;gt;
+        &amp;lt;div class=&amp;quot;card&amp;quot;&amp;gt;
+        &amp;lt;div class=&amp;quot;card-header&amp;quot;&amp;gt;Example Component&amp;lt;/div&amp;gt;
+        
+        &amp;lt;form&amp;gt;
+        &amp;lt;label for=&amp;quot;city-select&amp;quot;&amp;gt;Ваш город&amp;lt;/label&amp;gt;
+        &amp;lt;select name=&amp;quot;city&amp;quot; id=&amp;quot;city-select&amp;quot;&amp;gt;
+        &amp;lt;option  v-for=&amp;quot;company in companies&amp;quot; :value=&amp;quot;company.id&amp;quot; value=&amp;quot;company.name&amp;quot;&amp;gt;{{ company . name }}&amp;lt;/option&amp;gt;
+        &amp;lt;/select&amp;gt;
+        
+        &amp;lt;button @click=&amp;quot;loadComment(company.id)&amp;quot;&amp;gt;choose&amp;lt;/button&amp;gt;
+        &amp;lt;li v-for=&amp;quot;comment in comments&amp;quot; :key=&amp;quot;comment.id&amp;quot;&amp;gt;
+        {{ comment . name }}
+        &amp;lt;/li&amp;gt;
+        &amp;lt;/form&amp;gt;
+        
+        
+        
+        &amp;lt;div class=&amp;quot;company-form&amp;quot;&amp;gt;
+        &amp;lt;form @submit.prevent=&amp;quot;submitForm&amp;quot;&amp;gt;
+        &amp;lt;div&amp;gt;
+        &amp;lt;label for=&amp;quot;name&amp;quot;&amp;gt;Post Name&amp;lt;/label&amp;gt;
+        &amp;lt;input type=&amp;quot;text&amp;quot; id=&amp;quot;name&amp;quot; v-model=&amp;quot;company.name&amp;quot; required /&amp;gt;
+        &amp;lt;/div&amp;gt;
+        &amp;lt;button type=&amp;quot;submit&amp;quot;&amp;gt;{{ editMode ? &apos;Update&apos; : &apos;Create&apos; }} Post&amp;lt;/button&amp;gt;
+        &amp;lt;/form&amp;gt;
+        &amp;lt;div class=&amp;quot;card-body&amp;quot;&amp;gt;
+        &amp;lt;li v-for=&amp;quot;company in companies&amp;quot; :key=&amp;quot;company.id&amp;quot;&amp;gt;
+        {{ company . name }}
+        &amp;lt;button @click=&amp;quot;editCompany(company.id)&amp;quot;&amp;gt;Edit&amp;lt;/button&amp;gt;
+        &amp;lt;button @click=&amp;quot;deleteCompany(company.id)&amp;quot;&amp;gt;Delete&amp;lt;/button&amp;gt;
+        &amp;lt;/li&amp;gt;
+        &amp;lt;/div&amp;gt;
+        &amp;lt;/div&amp;gt;
+        &amp;lt;/div&amp;gt;
+        &amp;lt;/div&amp;gt;
+        &amp;lt;/div&amp;gt;
+        &amp;lt;/div&amp;gt;
+        &amp;lt;/template&amp;gt;
+        &amp;lt;script&amp;gt;
+        import axios from &amp;quot;axios&amp;quot;;
+        import Pusher from &apos;pusher-js&apos;;
+        import Echo from &apos;laravel-echo&apos;;
+        
+        export default {
+        mounted() {
+        
+        },
+        name: &amp;quot;CommentComponent.vue&amp;quot;,
+        data() {
+        return {
+        company: {
+        name: &apos;&apos;,
+        },
+        comment:{
+        post_id: &apos;&apos;,
+        name: &apos;&apos;,
+        },
+        companies: [],
+        comments:[],
+        editMode: false,
+        postId: null
+        };
+        },
+        created() {
+        this.loadCompanies();
+        this.loadComment();
+        
+        },
+        
+        methods: {
+        submitForm() {
+        if (this.editMode) {
+        this.updateCompany();
+        } else {
+        this.createCompany();
+        }
+        },
+        
+        loadCompanies() {
+        axios
+        .get(&apos;/api/post&apos;)
+        .then((response) =&amp;gt; {
+        this.companies = response.data.data;
+        })
+        .catch((error) =&amp;gt; {
+        console.error(error);
+        alert(&amp;quot;Failed to load companies.&amp;quot;);
+        });
+        },
+        
+        loadComment() {
+        axios
+        .get(`/api/post/${this.postId}/comments`, this.company)
+        .then((response) =&amp;gt; {
+        this.comments = response.data.data;
+        })
+        .catch((error) =&amp;gt; {
+        console.error(error);
+        alert(&amp;quot;Failed to load companies.&amp;quot;);
+        });
+        },
+        
+        
+        
+        createCompany() {
+        axios
+        .post(&apos;/api/post&apos;, this.company)
+        .then((response) =&amp;gt; {
+        
+        this.loadCompanies();
+        this.resetForm();
+        })
+        .catch((error) =&amp;gt; {
+        console.error(error);
+        
+        });
+        },
+        updateCompany() {
+        axios
+        .put(`/api/post/${this.postId}`, this.company)
+        .then((response) =&amp;gt; {
+        this.loadCompanies();
+        this.resetForm();
+        })
+        .catch((error) =&amp;gt; {
+        console.error(error);
+        alert(&amp;quot;Failed to update company.&amp;quot;);
+        });
+        },
+        loadCompanyData(id) {
+        this.editMode = true;
+        this.postId = id;
+        axios
+        .get(`/api/post/${id}`)
+        .then((response) =&amp;gt; {
+        this.company = response.data.data;
+        })
+        .catch((error) =&amp;gt; {
+        console.error(error);
+        alert(&amp;quot;Failed to load company data.&amp;quot;);
+        });
+        },
+        editCompany(id) {
+        this.loadCompanyData(id);
+        },
+        deleteCompany(id) {
+        if (confirm(&amp;quot;Are you sure you want to delete this post?&amp;quot;)) {
+        axios
+        .delete(`/api/post/${id}`)
+        .then(() =&amp;gt; {
+        this.loadCompanies();
+        })
+        .catch((error) =&amp;gt; {
+        console.error(error);
+        alert(&amp;quot;Failed to delete company.&amp;quot;);
+        });
+        }
+        },
+        resetForm() {
+        this.company = {
+        name: &apos;&apos;,
+        };
+        this.editMode = false;
+        this.companyId = null;
+        }
+        }
+        };
+        &amp;lt;/script&amp;gt;
+        &lt;/code&gt;&lt;/pre&gt;
+      </content:encoded>
+    </item>
     <item>
       <title>(index):28 Uncaught TypeError: Cannot read properties of undefined (reading &apos;channel&apos;)</title>
       <link>https://stackoverflow.com/questions/80018122/index28-uncaught-typeerror-cannot-read-properties-of-undefined-reading-cha</link>
@@ -1577,29 +1766,6 @@
         &lt;p&gt;&lt;a href=&quot;https://stackblitz.com/edit/nuxt-starter-a1s1dox4?file=app%2Fapp.vue&quot; rel=&quot;nofollow noreferrer&quot;&gt;https://stackblitz.com/edit/nuxt-starter-a1s1dox4?file=app%2Fapp.vue&lt;/a&gt;&lt;/p&gt;
         &lt;hr /&gt;
         &lt;p&gt;How can I take care of the reactivity?&lt;/p&gt;
-      </content:encoded>
-    </item>
-    <item>
-      <title>Fullcalendar Vue slot templates</title>
-      <link>https://stackoverflow.com/questions/79900039/fullcalendar-vue-slot-templates</link>
-      <guid>https://stackoverflow.com/questions/79900039/fullcalendar-vue-slot-templates</guid>
-      <pubDate>Tue, 03 Mar 2026 10:14:17 GMT</pubDate>
-      <content:encoded>
-        &lt;p&gt;Fullcalendar docs mention only one slot template, &amp;quot;event-content&amp;quot; that can be used to inject Vue via slots. There are also others like day-header-content or day-cell-content, they aren&apos;t mentioned anywhere to handle scoped slots, but they are mentioned when docs mention content injection. With that in mind I tried to use cell-content(referenced here: &lt;a href=&quot;https://fullcalendar.io/docs/resourceAreaColumns&quot; rel=&quot;nofollow noreferrer&quot;&gt;https://fullcalendar.io/docs/resourceAreaColumns&lt;/a&gt;) from resource timeline feature, but it doesn&apos;t work. Are there any scoped slots for premium features? I would expect it to work like with every other content injection(referenced here: &lt;a href=&quot;https://fullcalendar.io/docs/vue#slot-templates&quot; rel=&quot;nofollow noreferrer&quot;&gt;https://fullcalendar.io/docs/vue#slot-templates&lt;/a&gt;)&lt;/p&gt;
-        &lt;p&gt;So while this works:&lt;/p&gt;
-        &lt;pre&gt;&lt;code&gt;&amp;lt;FullCalendar&amp;gt;
-        &amp;lt;template #eventContent&amp;gt;
-        &amp;lt;p&amp;gt;Example&amp;lt;/p&amp;gt;
-        &amp;lt;/template&amp;gt;
-        &amp;lt;/FullCalendar&amp;gt;
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;This doesn&apos;t:&lt;/p&gt;
-        &lt;pre&gt;&lt;code&gt;&amp;lt;FullCalendar&amp;gt;
-        &amp;lt;template #cellContent&amp;gt;
-        &amp;lt;p&amp;gt;Example&amp;lt;/p&amp;gt;
-        &amp;lt;/template&amp;gt;
-        &amp;lt;/FullCalendar&amp;gt;
-        &lt;/code&gt;&lt;/pre&gt;
       </content:encoded>
     </item>
   </channel>
