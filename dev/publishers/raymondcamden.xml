@@ -4,12 +4,601 @@
     <title>dev RSS - Raymond Camden</title>
     <link>https://www.raymondcamden.com/</link>
     <description>Raymond Camden RSS 피드</description>
-    <lastBuildDate>Sun, 29 Nov 2026 22:36:45 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 01 Dec 2026 05:59:41 GMT</lastBuildDate>
+    <item>
+      <title>Using SearchApi to Feed my Need for Mashups</title>
+      <link>https://www.raymondcamden.com/2026/11/30/using-searchapi-to-feed-my-need-for-mashups</link>
+      <guid>https://www.raymondcamden.com/2026/11/30/using-searchapi-to-feed-my-need-for-mashups</guid>
+      <pubDate>Tue, 01 Dec 2026 05:34:14 GMT</pubDate>
+      <content:encoded>
+        &lt;p&gt;Probably around twenty years ago, I was walking around the house when a commercial on TV stopped me in my tracks. It was some dumb commercial for Coors and very much a typical beer commercial, but halfway through the ad the song morphed into another, and both songs played together. I didn&apos;t know it at the time, but it was an example of the mashup genre. As a genre, &lt;a href=&quot;https://en.wikipedia.org/wiki/Mashup_(music)&quot;&gt;mashups&lt;/a&gt; have been around since the late 60s so it definitely wasn&apos;t even new back then, but I&apos;ve been fascinated by them for quite some time. (If you&apos;re curious, this &lt;a href=&quot;https://bootiemashup.com/bootie-top-10-januaryfebruary-2016/dj-tripp-enjoy-the-sorry-justin-bieber-vs-depeche-mode-2/&quot;&gt;track&lt;/a&gt; is probably my favorite.)&lt;/p&gt;
+        &lt;p&gt;While I love the genre, I don&apos;t really have a great way of keeping up with the latest releases. That&apos;s 100% my laziness of course, but I thought it might be a good way to use automation to bring me new tracks when I&apos;m in the mood. &lt;a href=&quot;https://www.searchapi.io/?utm_source=dev&amp;amp;utm_medium=ambassador&amp;amp;utm_campaign=raymondcamden.com&quot;&gt;SearchApi&lt;/a&gt; is an API provider that wraps multiple different search engines and sites and provides a programmatic way to get data. While they highlight wrapping Google search most prominently, their APIs cover a wealth of different services, including Amazon, Reddit, YouTube, TikTok and more.&lt;/p&gt;
+        &lt;p&gt;I thought I&apos;d build a simple web app that would do the following:&lt;/p&gt;
+        &lt;ul&gt;
+        &lt;li&gt;Search TikTok for recent mashups.&lt;/li&gt;
+        &lt;li&gt;Search YouTube for recent mashups.&lt;/li&gt;
+        &lt;li&gt;&amp;quot;Mash&amp;quot; up the results (see what I did there).&lt;/li&gt;
+        &lt;li&gt;Give me a nice dashboard of results to scan and play what strikes my fancy.&lt;/li&gt;
+        &lt;/ul&gt;
+        &lt;p&gt;If you don&apos;t care about how it was built, you can check out the dashboard here: &lt;a href=&quot;https://mashupviewer.netlify.app/&quot;&gt;Fresh Cuts&lt;/a&gt;.&lt;/p&gt;
+        &lt;h2 id=&quot;fetching-the-data&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#fetching-the-data&quot;&gt;Fetching the Data&lt;/a&gt;&lt;/h2&gt;
+        &lt;p&gt;As I mentioned above, my dashboard is created from two sources, TikTok and YouTube. Let&apos;s start with TikTok. The &lt;a href=&quot;https://www.searchapi.io/docs/tiktok-search-api?utm_source=dev&amp;amp;utm_medium=ambassador&amp;amp;utm_campaign=raymondcamden.com&quot;&gt;TikTok Search&lt;/a&gt; API is relatively simple. Make a GET to &lt;code&gt;https://www.searchapi.io/api/v1/search?engine=tiktok_search&lt;/code&gt; and add additional parameters, at minimum your search (&lt;code&gt;q&lt;/code&gt;). Two important parameters, at least for my use, are:&lt;/p&gt;
+        &lt;ul&gt;
+        &lt;li&gt;filter_by - which I set to &lt;code&gt;videos&lt;/code&gt; to skip things like live streams&lt;/li&gt;
+        &lt;li&gt;time_period - which gives me a nice option for the last twenty four hours - &lt;code&gt;last_day&lt;/code&gt;&lt;/li&gt;
+        &lt;/ul&gt;
+        &lt;p&gt;As an example, this would search for recent Bigfoot videos: &lt;code&gt;https://www.searchapi.io/api/v1/search?engine=tiktok_search&amp;amp;q=bigfoot&amp;amp;filter_by=videos&amp;amp;time_period=last_day&lt;/code&gt;&lt;/p&gt;
+        &lt;p&gt;You can pass your key in an &lt;code&gt;Authorization&lt;/code&gt; header or via querystring. Once set, you get results like the example below. I removed results 3-12 to slim it down a bit.&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-json&quot;&gt;{
+        &amp;quot;search_metadata&amp;quot;: {
+        &amp;quot;id&amp;quot;: &amp;quot;search_z9qLVyexP1TWKjBpyeMEoPrY&amp;quot;,
+        &amp;quot;status&amp;quot;: &amp;quot;Success&amp;quot;,
+        &amp;quot;created_at&amp;quot;: &amp;quot;2026-11-18T20:20:08Z&amp;quot;,
+        &amp;quot;request_time_taken&amp;quot;: 38.04,
+        &amp;quot;parsing_time_taken&amp;quot;: 0.03,
+        &amp;quot;total_time_taken&amp;quot;: 38.07,
+        &amp;quot;request_url&amp;quot;: &amp;quot;https://www.tiktok.com/search/video?q=bigfoot&amp;quot;,
+        &amp;quot;html_url&amp;quot;: &amp;quot;https://www.searchapi.io/api/v1/searches/search_z9qLVyexP1TWKjBpyeMEoPrY.html&amp;quot;,
+        &amp;quot;json_url&amp;quot;: &amp;quot;https://www.searchapi.io/api/v1/searches/search_z9qLVyexP1TWKjBpyeMEoPrY&amp;quot;
+        },
+        &amp;quot;search_parameters&amp;quot;: {
+        &amp;quot;engine&amp;quot;: &amp;quot;tiktok_search&amp;quot;,
+        &amp;quot;q&amp;quot;: &amp;quot;bigfoot&amp;quot;,
+        &amp;quot;filter_by&amp;quot;: &amp;quot;videos&amp;quot;,
+        &amp;quot;time_period&amp;quot;: &amp;quot;last_day&amp;quot;
+        },
+        &amp;quot;videos&amp;quot;: [
+        {
+        &amp;quot;position&amp;quot;: 1,
+        &amp;quot;id&amp;quot;: &amp;quot;7709506056388349206&amp;quot;,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.tiktok.com/@furics/video/7709506056388349206&amp;quot;,
+        &amp;quot;type&amp;quot;: &amp;quot;video&amp;quot;,
+        &amp;quot;caption&amp;quot;: &amp;quot;Unc found bigfoot in gta6.. 😭 #gta6 &amp;quot;,
+        &amp;quot;language&amp;quot;: &amp;quot;en&amp;quot;,
+        &amp;quot;hashtags&amp;quot;: [
+        &amp;quot;gta6&amp;quot;
+        ],
+        &amp;quot;iso_date&amp;quot;: &amp;quot;2026-11-18T13:41:04Z&amp;quot;,
+        &amp;quot;duration&amp;quot;: 30,
+        &amp;quot;width&amp;quot;: 576,
+        &amp;quot;height&amp;quot;: 1024,
+        &amp;quot;is_duet_enabled&amp;quot;: true,
+        &amp;quot;is_stitch_enabled&amp;quot;: true,
+        &amp;quot;views&amp;quot;: 190200,
+        &amp;quot;likes&amp;quot;: 7981,
+        &amp;quot;comments&amp;quot;: 46,
+        &amp;quot;shares&amp;quot;: 1926,
+        &amp;quot;saves&amp;quot;: 684,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://p16-common-sign.tiktokcdn.com/tos-no1a-p-0037-no/okwuLEvidqB0Iz3nxaDqBj3bqvA9iIZ2l8YvB~tplv-tiktokx-origin.image?dr=14575&amp;amp;x-expires=1795204800&amp;amp;x-signature=g1I8MikfYr781BDojUuvsBcV5Ew%3D&amp;amp;t=4d5b0474&amp;amp;ps=13740610&amp;amp;shp=81f88b70&amp;amp;shcp=43f4a2f9&amp;amp;idc=my2&amp;quot;,
+        &amp;quot;dynamic_thumbnail&amp;quot;: &amp;quot;https://p16-common-sign.tiktokcdn.com/tos-no1a-p-0037-no/oocvzI0BxIY9DCZ73ISq8AziBvb2aBqviL3E9~tplv-tiktokx-origin.image?dr=14575&amp;amp;x-expires=1795204800&amp;amp;x-signature=GYUSkHuJRp%2BxcUvQ2MkD9jX0L9k%3D&amp;amp;t=4d5b0474&amp;amp;ps=13740610&amp;amp;shp=81f88b70&amp;amp;shcp=43f4a2f9&amp;amp;idc=my2&amp;quot;,
+        &amp;quot;video_meta&amp;quot;: {
+        &amp;quot;definition&amp;quot;: &amp;quot;540p&amp;quot;,
+        &amp;quot;ratio&amp;quot;: &amp;quot;540p&amp;quot;,
+        &amp;quot;format&amp;quot;: &amp;quot;mp4&amp;quot;,
+        &amp;quot;codec_type&amp;quot;: &amp;quot;h264&amp;quot;,
+        &amp;quot;size&amp;quot;: 6334049,
+        &amp;quot;bitrate&amp;quot;: 1685315,
+        &amp;quot;bitrates&amp;quot;: [
+        {
+        &amp;quot;gear_name&amp;quot;: &amp;quot;normal_540_0&amp;quot;,
+        &amp;quot;bitrate&amp;quot;: 1685315,
+        &amp;quot;codec_type&amp;quot;: &amp;quot;h264&amp;quot;
+        },
+        {
+        &amp;quot;gear_name&amp;quot;: &amp;quot;adapt_lowest_1080_1&amp;quot;,
+        &amp;quot;bitrate&amp;quot;: 1562462,
+        &amp;quot;codec_type&amp;quot;: &amp;quot;h265_hvc1&amp;quot;
+        },
+        {
+        &amp;quot;gear_name&amp;quot;: &amp;quot;adapt_lower_720_1&amp;quot;,
+        &amp;quot;bitrate&amp;quot;: 637456,
+        &amp;quot;codec_type&amp;quot;: &amp;quot;h265_hvc1&amp;quot;
+        },
+        {
+        &amp;quot;gear_name&amp;quot;: &amp;quot;adapt_540_1&amp;quot;,
+        &amp;quot;bitrate&amp;quot;: 512467,
+        &amp;quot;codec_type&amp;quot;: &amp;quot;h265_hvc1&amp;quot;
+        }
+        ]
+        },
+        &amp;quot;music&amp;quot;: {
+        &amp;quot;id&amp;quot;: &amp;quot;7709506075434781463&amp;quot;,
+        &amp;quot;title&amp;quot;: &amp;quot;original sound&amp;quot;,
+        &amp;quot;author&amp;quot;: &amp;quot;FURIOUSSS&amp;quot;,
+        &amp;quot;cover&amp;quot;: &amp;quot;https://p16-common-sign.tiktokcdn.com/tos-maliva-avt-0068/1d10cda0763f03545d41e14502f28661~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=14579&amp;amp;refresh_token=4526c606&amp;amp;x-expires=1795204800&amp;amp;x-signature=Qh%2Fdx4Dkgjs%2BN6fuIuuaarqlBuM%3D&amp;amp;t=4d5b0474&amp;amp;ps=13740610&amp;amp;shp=a5d48078&amp;amp;shcp=81f88b70&amp;amp;idc=my2&amp;quot;,
+        &amp;quot;duration&amp;quot;: 30,
+        &amp;quot;play_url&amp;quot;: &amp;quot;https://v16-webapp-prime.tiktok.com/video/tos/no1a/tos-no1a-v-2370-no/oYQ2QAWAmq3eJaMraWPV8vfTMXfQnQAAQN1eGX/?a=1988&amp;amp;bti=ODszNWYuMDE6&amp;amp;&amp;amp;bt=125&amp;amp;ft=GNDpcInz7ThxouxGXq8Zmo&amp;amp;mime_type=audio_mpeg&amp;amp;rc=anVxPHE5cnZ0ZTMzbzU8NUBpanVxPHE5cnZ0ZTMzbzU8NUBtMzRvMmRzaXJhLS1kMTFzYSNtMzRvMmRzaXJhLS1kMTFzcw%3D%3D&amp;amp;expire=1795036872&amp;amp;l=20261119042041DDB625B4325ADF36EF2A&amp;amp;ply_type=3&amp;amp;policy=3&amp;amp;signature=a3bd87900189c963b95a91303d9370be&amp;amp;tk=0&amp;amp;btag=e00048000&amp;quot;,
+        &amp;quot;is_original&amp;quot;: true,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.tiktok.com/music/original-sound-7709506075434781463&amp;quot;
+        },
+        &amp;quot;subtitles&amp;quot;: [
+        {
+        &amp;quot;language&amp;quot;: &amp;quot;eng-US&amp;quot;,
+        &amp;quot;format&amp;quot;: &amp;quot;webvtt&amp;quot;,
+        &amp;quot;source&amp;quot;: &amp;quot;ASR&amp;quot;,
+        &amp;quot;url&amp;quot;: &amp;quot;https://v16-webapp.tiktok.com/056669a1f3faee129d9a0b2f67a0a510/6b00abb8/video/tos/no1a/tos-no1a-v-0037-no/c28aced1ae0f489481e09847e50af4c7/?a=1988&amp;amp;bti=ODszNWYuMDE6&amp;amp;&amp;amp;bt=10397&amp;amp;ft=-ElcomI_PD12NiuGin-UxG~2NY6e3wv25dcAp&amp;amp;mime_type=video_mp4&amp;amp;rc=M2VpdnE5cm50ZTMzbzczNUBpM2VpdnE5cm50ZTMzbzczNUByYm9sMmRraXJhLS1kMTFzYSNyYm9sMmRraXJhLS1kMTFzcw%3D%3D&amp;amp;l=20261119042041DDB625B4325ADF36EF2A&amp;amp;btag=e00048000&amp;quot;,
+        &amp;quot;url_expires_at&amp;quot;: &amp;quot;2026-11-20T20:21:12Z&amp;quot;
+        }
+        ],
+        &amp;quot;author&amp;quot;: {
+        &amp;quot;id&amp;quot;: &amp;quot;6699468133923570693&amp;quot;,
+        &amp;quot;sec_uid&amp;quot;: &amp;quot;MS4wLjABAAAA6-w2JqfO-A8tODiEZbm_PwbvuT35ceNG18RUpcwd-uvCzg3dYXNnN7g4NWXyBbQb&amp;quot;,
+        &amp;quot;username&amp;quot;: &amp;quot;furics&amp;quot;,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.tiktok.com/@furics&amp;quot;,
+        &amp;quot;name&amp;quot;: &amp;quot;FURIOUSSS&amp;quot;,
+        &amp;quot;bio&amp;quot;: &amp;quot;I love kebab and counter-strike&amp;quot;,
+        &amp;quot;avatar&amp;quot;: &amp;quot;https://p16-common-sign.tiktokcdn.com/tos-maliva-avt-0068/1d10cda0763f03545d41e14502f28661~tplv-tiktokx-cropcenter:720:720.jpeg?dr=14579&amp;amp;refresh_token=ccbb0edb&amp;amp;x-expires=1795204800&amp;amp;x-signature=H5Z6iiEiTWCLw%2BFMFJMfIBfiUeQ%3D&amp;amp;t=4d5b0474&amp;amp;ps=13740610&amp;amp;shp=a5d48078&amp;amp;shcp=81f88b70&amp;amp;idc=my2&amp;quot;,
+        &amp;quot;avatar_hd&amp;quot;: &amp;quot;https://p16-common-sign.tiktokcdn.com/tos-maliva-avt-0068/1d10cda0763f03545d41e14502f28661~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=14579&amp;amp;refresh_token=4526c606&amp;amp;x-expires=1795204800&amp;amp;x-signature=Qh%2Fdx4Dkgjs%2BN6fuIuuaarqlBuM%3D&amp;amp;t=4d5b0474&amp;amp;ps=13740610&amp;amp;shp=a5d48078&amp;amp;shcp=81f88b70&amp;amp;idc=my2&amp;quot;,
+        &amp;quot;followers&amp;quot;: 77500,
+        &amp;quot;following&amp;quot;: 9,
+        &amp;quot;hearts&amp;quot;: 4500000,
+        &amp;quot;posts&amp;quot;: 589,
+        &amp;quot;liked_videos&amp;quot;: 34600
+        }
+        },
+        {
+        &amp;quot;position&amp;quot;: 2,
+        &amp;quot;id&amp;quot;: &amp;quot;7709594790626708766&amp;quot;,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.tiktok.com/@bigfootandjeff/video/7709594790626708766&amp;quot;,
+        &amp;quot;type&amp;quot;: &amp;quot;video&amp;quot;,
+        &amp;quot;caption&amp;quot;: &amp;quot;BREAKING: The elusive sasquatch spotted in Hokum national park 🫈 #bigfoot #bigfootsighting #nationalparks &amp;quot;,
+        &amp;quot;language&amp;quot;: &amp;quot;en&amp;quot;,
+        &amp;quot;hashtags&amp;quot;: [
+        &amp;quot;bigfoot&amp;quot;,
+        &amp;quot;bigfootsighting&amp;quot;,
+        &amp;quot;nationalparks&amp;quot;
+        ],
+        &amp;quot;iso_date&amp;quot;: &amp;quot;2026-11-18T19:25:42Z&amp;quot;,
+        &amp;quot;duration&amp;quot;: 18,
+        &amp;quot;width&amp;quot;: 720,
+        &amp;quot;height&amp;quot;: 1280,
+        &amp;quot;is_duet_enabled&amp;quot;: true,
+        &amp;quot;is_stitch_enabled&amp;quot;: true,
+        &amp;quot;views&amp;quot;: 488,
+        &amp;quot;likes&amp;quot;: 79,
+        &amp;quot;comments&amp;quot;: 3,
+        &amp;quot;shares&amp;quot;: 1,
+        &amp;quot;saves&amp;quot;: 2,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://p16-common-sign.tiktokcdn.com/tos-useast8-p-0068-tx2/oUrfg70RAGIpAAJ4Me8FeL7dbQUYTgjwGf95ka~tplv-tiktokx-origin.image?dr=14575&amp;amp;x-expires=1795204800&amp;amp;x-signature=i1Bd2JBctOSVln2Wt4qE%2Bypzat4%3D&amp;amp;t=4d5b0474&amp;amp;ps=13740610&amp;amp;shp=81f88b70&amp;amp;shcp=43f4a2f9&amp;amp;idc=my2&amp;quot;,
+        &amp;quot;dynamic_thumbnail&amp;quot;: &amp;quot;https://p16-common-sign.tiktokcdn.com/tos-useast8-p-0068-tx2/oMQARa9pA4tRfuUrGsGFQg8I3EQeQJF7CHwefD~tplv-tiktokx-origin.image?dr=14575&amp;amp;x-expires=1795204800&amp;amp;x-signature=pxvsCFOqDLqU3YiVk23JlV0eVsA%3D&amp;amp;t=4d5b0474&amp;amp;ps=13740610&amp;amp;shp=81f88b70&amp;amp;shcp=43f4a2f9&amp;amp;idc=my2&amp;quot;,
+        &amp;quot;video_meta&amp;quot;: {
+        &amp;quot;definition&amp;quot;: &amp;quot;720p&amp;quot;,
+        &amp;quot;ratio&amp;quot;: &amp;quot;720p&amp;quot;,
+        &amp;quot;format&amp;quot;: &amp;quot;mp4&amp;quot;,
+        &amp;quot;codec_type&amp;quot;: &amp;quot;h264&amp;quot;,
+        &amp;quot;size&amp;quot;: 6560478,
+        &amp;quot;bitrate&amp;quot;: 2822014,
+        &amp;quot;bitrates&amp;quot;: [
+        {
+        &amp;quot;gear_name&amp;quot;: &amp;quot;normal_720_0&amp;quot;,
+        &amp;quot;bitrate&amp;quot;: 2822014,
+        &amp;quot;codec_type&amp;quot;: &amp;quot;h264&amp;quot;
+        },
+        {
+        &amp;quot;gear_name&amp;quot;: &amp;quot;adapt_lowest_1080_1&amp;quot;,
+        &amp;quot;bitrate&amp;quot;: 1277960,
+        &amp;quot;codec_type&amp;quot;: &amp;quot;h265_hvc1&amp;quot;
+        },
+        {
+        &amp;quot;gear_name&amp;quot;: &amp;quot;adapt_lower_720_1&amp;quot;,
+        &amp;quot;bitrate&amp;quot;: 772052,
+        &amp;quot;codec_type&amp;quot;: &amp;quot;h265_hvc1&amp;quot;
+        },
+        {
+        &amp;quot;gear_name&amp;quot;: &amp;quot;adapt_540_1&amp;quot;,
+        &amp;quot;bitrate&amp;quot;: 589784,
+        &amp;quot;codec_type&amp;quot;: &amp;quot;h265_hvc1&amp;quot;
+        }
+        ]
+        },
+        &amp;quot;music&amp;quot;: {
+        &amp;quot;id&amp;quot;: &amp;quot;118053679&amp;quot;,
+        &amp;quot;title&amp;quot;: &amp;quot;Pink Panther Intro&amp;quot;,
+        &amp;quot;album&amp;quot;: &amp;quot;Pink Panther&amp;quot;,
+        &amp;quot;author&amp;quot;: &amp;quot;Henry Mancini&amp;quot;,
+        &amp;quot;cover&amp;quot;: &amp;quot;https://p16-sg.tiktokcdn.com/aweme/720x720/tos-alisg-v-2774/7760834633aa440f8cb3689b7e0d3c0d.jpeg&amp;quot;,
+        &amp;quot;duration&amp;quot;: 30,
+        &amp;quot;play_url&amp;quot;: &amp;quot;https://sf16-ies-music-sg.tiktokcdn.com/obj/tos-alisg-ve-2774/d82c2f079d334932ab7492eb7192c7a3&amp;quot;,
+        &amp;quot;is_copyrighted&amp;quot;: true,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.tiktok.com/music/pink-panther-intro-118053679&amp;quot;
+        },
+        &amp;quot;author&amp;quot;: {
+        &amp;quot;id&amp;quot;: &amp;quot;7129773694663820334&amp;quot;,
+        &amp;quot;sec_uid&amp;quot;: &amp;quot;MS4wLjABAAAAA43z9stowUYdN9hEteOw0Ju0conhegD32sO8Xh2ZLMnSPVSd9sIUEuwp1C4IUJhZ&amp;quot;,
+        &amp;quot;username&amp;quot;: &amp;quot;bigfootandjeff&amp;quot;,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.tiktok.com/@bigfootandjeff&amp;quot;,
+        &amp;quot;name&amp;quot;: &amp;quot;Bigfoot &amp;amp; Jeff&amp;quot;,
+        &amp;quot;bio&amp;quot;: &amp;quot;A national park ranger and his best friend... 👣 \nStarring: @JJ Carroll &amp;amp; @kevinismedlin \nDirector: @Matt Tory Producer: @getthehawk DP: Sam Halleen&amp;quot;,
+        &amp;quot;avatar&amp;quot;: &amp;quot;https://p19-common-sign.tiktokcdn.com/tos-maliva-avt-0068/1803486b65e37d71cceddac9061127f1~tplv-tiktokx-cropcenter:720:720.jpeg?dr=14579&amp;amp;refresh_token=1cf51b3f&amp;amp;x-expires=1795204800&amp;amp;x-signature=zIAgJhY3i2iUyugtyx4ROP8C5Lo%3D&amp;amp;t=4d5b0474&amp;amp;ps=13740610&amp;amp;shp=a5d48078&amp;amp;shcp=81f88b70&amp;amp;idc=my2&amp;quot;,
+        &amp;quot;avatar_hd&amp;quot;: &amp;quot;https://p16-common-sign.tiktokcdn.com/tos-maliva-avt-0068/1803486b65e37d71cceddac9061127f1~tplv-tiktokx-cropcenter:1080:1080.jpeg?dr=14579&amp;amp;refresh_token=296ccbce&amp;amp;x-expires=1795204800&amp;amp;x-signature=q8EJmtuaZc%2Fy7MrjV9T3sbHI82Q%3D&amp;amp;t=4d5b0474&amp;amp;ps=13740610&amp;amp;shp=a5d48078&amp;amp;shcp=81f88b70&amp;amp;idc=my2&amp;quot;,
+        &amp;quot;followers&amp;quot;: 86300,
+        &amp;quot;following&amp;quot;: 16,
+        &amp;quot;hearts&amp;quot;: 1600000,
+        &amp;quot;posts&amp;quot;: 322,
+        &amp;quot;liked_videos&amp;quot;: 261
+        }
+        }
+        ],
+        &amp;quot;pagination&amp;quot;: {
+        &amp;quot;has_more&amp;quot;: true,
+        &amp;quot;next_page_token&amp;quot;: &amp;quot;&amp;lt;trimmed&amp;gt;&amp;quot;
+        }
+        }
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;On the &lt;a href=&quot;https://www.searchapi.io/docs/youtube&quot;&gt;YouTube&lt;/a&gt; side it&apos;s pretty similar. You send your request to &lt;code&gt;https://www.searchapi.io/api/v1/search?engine=youtube&lt;/code&gt; and use &lt;code&gt;q&lt;/code&gt; for a search term. The API supports date filtering, but I ran into some issues testing that (I believe on the YouTube side), so instead used a function to handle filtering it after the results were returned.&lt;/p&gt;
+        &lt;div class=&quot;callout&quot;&gt;&lt;strong&gt;Edit on 11/30/26, 3PM&lt;/strong&gt; The issues I ran into earlier with dates on the API side seem to have disappeared. I now include the &lt;code&gt;sp&lt;/code&gt; parameter to tell Youtube to sort by the uploaded date. That&apos;s not reflected in the code samples here, but in the live site and repo.&lt;/div&gt;
+        &lt;p&gt;Here&apos;s an example of how those results look, once again for our furry friend in the forest (again, I trimmed out some results):&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-json&quot;&gt;{
+        &amp;quot;search_metadata&amp;quot;: {
+        &amp;quot;id&amp;quot;: &amp;quot;search_mOgBEZe50gHYJazd3kzwL3jW&amp;quot;,
+        &amp;quot;status&amp;quot;: &amp;quot;Success&amp;quot;,
+        &amp;quot;created_at&amp;quot;: &amp;quot;2026-11-18T20:38:31Z&amp;quot;,
+        &amp;quot;request_time_taken&amp;quot;: 2.0,
+        &amp;quot;parsing_time_taken&amp;quot;: 0.05,
+        &amp;quot;total_time_taken&amp;quot;: 2.05,
+        &amp;quot;request_url&amp;quot;: &amp;quot;https://www.youtube.com/results?search_query=bigfoot&amp;amp;gl=US&amp;amp;hl=en&amp;quot;,
+        &amp;quot;html_url&amp;quot;: &amp;quot;https://www.searchapi.io/api/v1/searches/search_mOgBEZe50gHYJazd3kzwL3jW.html&amp;quot;,
+        &amp;quot;json_url&amp;quot;: &amp;quot;https://www.searchapi.io/api/v1/searches/search_mOgBEZe50gHYJazd3kzwL3jW&amp;quot;
+        },
+        &amp;quot;search_parameters&amp;quot;: {
+        &amp;quot;engine&amp;quot;: &amp;quot;youtube&amp;quot;,
+        &amp;quot;q&amp;quot;: &amp;quot;bigfoot&amp;quot;,
+        &amp;quot;hl&amp;quot;: &amp;quot;en&amp;quot;,
+        &amp;quot;gl&amp;quot;: &amp;quot;US&amp;quot;
+        },
+        &amp;quot;search_information&amp;quot;: {
+        &amp;quot;total_results&amp;quot;: 6284946
+        },
+        &amp;quot;videos&amp;quot;: [
+        {
+        &amp;quot;position&amp;quot;: 1,
+        &amp;quot;id&amp;quot;: &amp;quot;51-3_BZ-8mM&amp;quot;,
+        &amp;quot;title&amp;quot;: &amp;quot;BIGFOOT: BEAST OF THE NORTH | Full Length BIGFOOT DOCUMENTARY | 4k Remaster&amp;quot;,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.youtube.com/watch?v=51-3_BZ-8mM&amp;quot;,
+        &amp;quot;description&amp;quot;: &amp;quot;BIGFOOT: BEAST OF THE NORTH | Full Length BIGFOOT DOCUMENTARY | 4k Remaster Mountain Beast Mysteries is a channel ...&amp;quot;,
+        &amp;quot;views&amp;quot;: 5867,
+        &amp;quot;channel&amp;quot;: {
+        &amp;quot;id&amp;quot;: &amp;quot;UCx0dPu6FzvajlmKmd4EdblA&amp;quot;,
+        &amp;quot;title&amp;quot;: &amp;quot;MountainBeastMysteries&amp;quot;,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.youtube.com/@MountainBeastMysteries&amp;quot;,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://yt3.ggpht.com/ytc/AIdro_nkYRGD47VTcofpctHiSwY2rHswSNFE4kJI9kMjm1f_Cq8=s68-c-k-c0x00ffffff-no-rj&amp;quot;
+        },
+        &amp;quot;length&amp;quot;: &amp;quot;1:07:02&amp;quot;,
+        &amp;quot;published_time&amp;quot;: &amp;quot;4h ago&amp;quot;,
+        &amp;quot;badges&amp;quot;: [
+        &amp;quot;New&amp;quot;,
+        &amp;quot;4K&amp;quot;
+        ],
+        &amp;quot;thumbnail&amp;quot;: {
+        &amp;quot;static&amp;quot;: &amp;quot;https://i.ytimg.com/vi/51-3_BZ-8mM/hq720.jpg?sqp=-oaymwEnCOgCEMoBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLBrO7-_rMhtoLarjybb2NWVaN96uA&amp;quot;,
+        &amp;quot;rich&amp;quot;: &amp;quot;https://i.ytimg.com/vi/51-3_BZ-8mM/hq720.jpg?sqp=-oaymwEnCNAFEJQDSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLDq7BdTvYorQmBNYas2MkJVFpA-Zw&amp;quot;
+        }
+        },
+        {
+        &amp;quot;position&amp;quot;: 2,
+        &amp;quot;id&amp;quot;: &amp;quot;jECoB4wX3zk&amp;quot;,
+        &amp;quot;title&amp;quot;: &amp;quot;NEW Bigfoot Footage Just Dropped… And It’s TERRIFYING!&amp;quot;,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.youtube.com/watch?v=jECoB4wX3zk&amp;quot;,
+        &amp;quot;description&amp;quot;: &amp;quot;A pale figure appears to aim a red beam at a man in his cane field. A man reportedly calls dispatch to say 11 Bigfoots are standing ...&amp;quot;,
+        &amp;quot;views&amp;quot;: 14594,
+        &amp;quot;channel&amp;quot;: {
+        &amp;quot;id&amp;quot;: &amp;quot;UCPybHG1RFHwNr2zA6MRCh5Q&amp;quot;,
+        &amp;quot;title&amp;quot;: &amp;quot;Wild Assault&amp;quot;,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.youtube.com/@Wild_Assault&amp;quot;,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://yt3.ggpht.com/aMUmqfmvO4nF2I5fu8T96Fq_dZ65MSO834dk7jRTGP9qHKKlQjMx1uBy-pKmjabylGlKG0CmoA=s68-c-k-c0x00ffffff-no-rj&amp;quot;
+        },
+        &amp;quot;length&amp;quot;: &amp;quot;34:20&amp;quot;,
+        &amp;quot;published_time&amp;quot;: &amp;quot;2d ago&amp;quot;,
+        &amp;quot;badges&amp;quot;: [
+        &amp;quot;New&amp;quot;,
+        &amp;quot;4 products&amp;quot;
+        ],
+        &amp;quot;thumbnail&amp;quot;: {
+        &amp;quot;static&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hq720.jpg?sqp=-oaymwEnCOgCEMoBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLDBHLpSkPE40Xho6zadh14c3bsziQ&amp;quot;,
+        &amp;quot;rich&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hq720.jpg?sqp=-oaymwEnCNAFEJQDSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLAPR_kuBQyU7BGUOTSGloRqhRbW-g&amp;quot;
+        },
+        &amp;quot;key_moments&amp;quot;: [
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;Something at the Cabin Garbage Can&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 0,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_14933.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLC3Nly_w9taEd9Y6zv5afNf_NElag&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Figure Pressed Against a Tree&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 141,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_141333.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLCLBETu5cPeRYAsftimzfFZkJg00w&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Tunga Canyon Scream&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 236,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_265833.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLAV-LTuZjaXSPHJCSI0m9-050dZsg&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Cane Field and the Red Beam&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 290,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_290300.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLDWAgmyR1Jmabmekx0NpqysCZH6Ug&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;Bigfoot Walking Through Sunlight&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 471,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_478266.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLC2jD1i_3StBWIqR-o8TzOpjJkHvg&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Skunk Ape in the Florida Clearing&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 591,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_596800.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLDHp7FbOfzRS4qhvnquwcD8uiX4UA&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Trail Cam Wild Man&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 682,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_700966.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLBg14lGrxjux-fm05PcD3v_eHOOsQ&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Growl Heard While Cutting Wood&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 784,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_788266.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLCcgHxoe4yBkQoTdej3mXu6EB2UBA&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Ghost on the Bristol Trail Cam&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 935,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_938100.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLCEEbzNDoph-1cKOF4_x3f3SBSgDQ&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Dark Mass on the Alberta Deer Trail&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 1041,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_1052066.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLC5OpkpJQgal3fNjIdeSYfJCD4Nkg&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Baby Bigfoot Photos and the Dispatch Call&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 1180,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_1208866.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLCr9JrO6PWqm1vzGEgyuxW-wsns6g&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Silhouette in the Alaska Woods&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 1321,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_1323000.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLAHMy3WTFAnNz3V5QDuaNi46vnl_Q&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;Howls, Whoops and a Coyote Pack&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 1420,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_1422100.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLAAUl7URBICGt5FkldLf7dXJcMOoA&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Woven Trees on Bigfoot Trail&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 1558,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_1559400.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLBXWRxvqZ3Gw1kLj03N_x7DLYY7XA&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Driveway Creature Under Two Feet Tall&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 1722,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_1732000.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLBBsa9ym_z6CU-GqRKc17J31nwGgQ&amp;quot;
+        },
+        {
+        &amp;quot;title&amp;quot;: &amp;quot;The Church Picnic Scream&amp;quot;,
+        &amp;quot;start_seconds&amp;quot;: 1812,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/jECoB4wX3zk/hqdefault_1824866.jpg?sqp=-oaymwEnCNACELwBSFryq4qpAxkIARUAAIhCGAHYAQHiAQoIGBACGAY4AUAB&amp;amp;rs=AOn4CLBTE3EpySxlut480IR-iN_dERORpQ&amp;quot;
+        }
+        ]
+        },
+        ],
+        &amp;quot;shorts&amp;quot;: [
+        {
+        &amp;quot;position&amp;quot;: 3,
+        &amp;quot;items&amp;quot;: [
+        {
+        &amp;quot;position&amp;quot;: 1,
+        &amp;quot;id&amp;quot;: &amp;quot;SSDXIz2m1Do&amp;quot;,
+        &amp;quot;title&amp;quot;: &amp;quot;Bigfoot Was Running From Something Beneath the Mountains… 😨&amp;quot;,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.youtube.com/shorts/SSDXIz2m1Do&amp;quot;,
+        &amp;quot;views&amp;quot;: 1300,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/SSDXIz2m1Do/oar2.jpg?sqp=-oaymwEoCJUDENAFSFqQAgHyq4qpAxcIARUAAIhC2AEB4gEKCBgQAhgGOAFAAQ==&amp;amp;rs=AOn4CLCumP49eaabFZXbbhIdHcbpLfeBnw&amp;quot;
+        },
+        {
+        &amp;quot;position&amp;quot;: 2,
+        &amp;quot;id&amp;quot;: &amp;quot;4uIdvGGCzJ0&amp;quot;,
+        &amp;quot;title&amp;quot;: &amp;quot;Are Bigfoot Skeptics Ignoring the Evidence | Les Stroud&apos;s Conversations On Bigfoot | Encounters&amp;quot;,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.youtube.com/shorts/4uIdvGGCzJ0&amp;quot;,
+        &amp;quot;views&amp;quot;: 679,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/4uIdvGGCzJ0/oar2.jpg?sqp=-oaymwEoCJUDENAFSFqQAgHyq4qpAxcIARUAAIhC2AEB4gEKCBgQAhgGOAFAAQ==&amp;amp;rs=AOn4CLC_MUdY7sTn9wCeuuGWFNgN0mxdRA&amp;quot;
+        }
+        ]
+        },
+        {
+        &amp;quot;position&amp;quot;: 7,
+        &amp;quot;items&amp;quot;: [
+        {
+        &amp;quot;position&amp;quot;: 1,
+        &amp;quot;id&amp;quot;: &amp;quot;WUNJ9XXrlCo&amp;quot;,
+        &amp;quot;title&amp;quot;: &amp;quot;The Bigfoot Photos That Disturbed Russ Acord&amp;quot;,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.youtube.com/shorts/WUNJ9XXrlCo&amp;quot;,
+        &amp;quot;views&amp;quot;: 186000,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/WUNJ9XXrlCo/oar2.jpg?sqp=-oaymwEoCJUDENAFSFqQAgHyq4qpAxcIARUAAIhC2AEB4gEKCBgQAhgGOAFAAQ==&amp;amp;rs=AOn4CLD3y6wr2v7p65GxXJK6s6pYfMOmQg&amp;quot;
+        },
+        {
+        &amp;quot;position&amp;quot;: 2,
+        &amp;quot;id&amp;quot;: &amp;quot;_hBvd88iQcI&amp;quot;,
+        &amp;quot;title&amp;quot;: &amp;quot;Tucker’s Thoughts on Bigfoot&amp;quot;,
+        &amp;quot;link&amp;quot;: &amp;quot;https://www.youtube.com/shorts/_hBvd88iQcI&amp;quot;,
+        &amp;quot;views&amp;quot;: 104000,
+        &amp;quot;thumbnail&amp;quot;: &amp;quot;https://i.ytimg.com/vi/_hBvd88iQcI/sardefault.jpg?sqp=-oaymwEoCJUDENAFSFqQAgHyq4qpAxcIARUAAIhC2AEB4gEKCBgQAhgGOAFAAQ==&amp;amp;rs=AOn4CLAcsJ2PjWTzegBlh3MZMPJJyvIjxA&amp;quot;
+        }
+        ]
+        }
+        ],
+        &amp;quot;pagination&amp;quot;: {
+        &amp;quot;next_page_token&amp;quot;: &amp;quot;&amp;lt;trimmed&amp;gt;&amp;quot;
+        }
+        }
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;Everything above is wrapped up in a simple Netlify serverless function:&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;import { getStore } from &apos;@netlify/blobs&apos;;
+        
+        const SEARCH_TERM = &apos;mashup&apos;;
+        const API_URL = &apos;https://www.searchapi.io/api/v1/search&apos;;
+        const CACHE_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours in milliseconds
+        
+        /**
+        * Converts a YouTube relative time string (e.g., &amp;quot;3h ago&amp;quot;, &amp;quot;45 minutes ago&amp;quot;, &amp;quot;1d ago&amp;quot;)
+        * into a JavaScript Date object if it falls within the last 24 hours.
+        * Returns null if the video is older than 24 hours or cannot be parsed.
+        */
+        function parseRelativeTime(timeStr) {
+        if (!timeStr) return null;
+        
+        const lower = timeStr.toLowerCase();
+        const match = lower.match(/(\d+)\s*(s|sec|second|m|min|minute|h|hr|hour|d|day)s?\b/);
+        if (!match) return null;
+        
+        const amount = parseInt(match[1], 10);
+        const unit = match[2][0]; // &apos;s&apos;, &apos;m&apos;, &apos;h&apos;, or &apos;d&apos;
+        const now = Date.now();
+        
+        if (unit === &apos;s&apos;) {
+        return new Date(now - amount * 1000);
+        }
+        if (unit === &apos;m&apos;) {
+        return new Date(now - amount * 60 * 1000);
+        }
+        if (unit === &apos;h&apos; &amp;amp;&amp;amp; amount &amp;lt;= 24) {
+        return new Date(now - amount * 60 * 60 * 1000);
+        }
+        if (unit === &apos;d&apos; &amp;amp;&amp;amp; amount === 1) {
+        return new Date(now - 24 * 60 * 60 * 1000);
+        }
+        
+        return null;
+        }
+        
+        async function getYouTubeMashups(apiKey) {
+        const params = new URLSearchParams({
+        engine: &apos;youtube&apos;,
+        q: SEARCH_TERM,
+        api_key: apiKey
+        });
+        
+        const res = await fetch(`${API_URL}?${params}`);
+        if (!res.ok) {
+        throw new Error(`YouTube search failed: ${res.statusText}`);
+        }
+        
+        const data = await res.json();
+        const videos = data.videos || [];
+        const results = [];
+        
+        for (const video of videos) {
+        const publishedDate = parseRelativeTime(video.published_time);
+        if (publishedDate &amp;amp;&amp;amp; video.id) {
+        results.push({
+        id: video.id,
+        source: &apos;youtube&apos;,
+        title: video.title,
+        author: video.channel?.title || &apos;Unknown Creator&apos;,
+        authorUrl: video.channel?.link || &apos;#&apos;,
+        date: publishedDate.toISOString(),
+        publishedText: video.published_time,
+        embedUrl: `https://www.youtube.com/embed/${video.id}`,
+        link: video.link
+        });
+        }
+        }
+        
+        return results;
+        }
+        
+        async function getTikTokMashups(apiKey) {
+        const params = new URLSearchParams({
+        engine: &apos;tiktok_search&apos;,
+        q: SEARCH_TERM,
+        time_period: &apos;last_day&apos;,
+        filter_by: &apos;videos&apos;,
+        api_key: apiKey
+        });
+        
+        const res = await fetch(`${API_URL}?${params}`);
+        if (!res.ok) {
+        throw new Error(`TikTok search failed: ${res.statusText}`);
+        }
+        
+        const data = await res.json();
+        const videos = data.videos || [];
+        
+        return videos
+        .filter(video =&amp;gt; video.id &amp;amp;&amp;amp; video.iso_date)
+        .map(video =&amp;gt; {
+        const publishedDate = new Date(video.iso_date);
+        return {
+        id: video.id,
+        source: &apos;tiktok&apos;,
+        title: video.caption || &apos;Untitled Mashup&apos;,
+        author: video.author?.name || video.author?.username || &apos;Unknown Creator&apos;,
+        authorUrl: `https://www.tiktok.com/@${video.author?.username || &apos;&apos;}`,
+        date: publishedDate.toISOString(),
+        publishedText: publishedDate.toLocaleTimeString([], { hour: &apos;numeric&apos;, minute: &apos;2-digit&apos; }),
+        thumbnail: video.dynamic_thumbnail || video.thumbnail || video.music?.cover || &apos;&apos;,
+        link: video.link
+        };
+        });
+        }
+        
+        export default async (req, context) =&amp;gt; {
+        const apiKey = Netlify.env.get(&apos;SEARCHAPI_KEY&apos;);
+        if (!apiKey) {
+        return Response.json(
+        { error: &apos;Missing SEARCHAPI_KEY environment variable.&apos; },
+        { status: 500 }
+        );
+        }
+        
+        try {
+        const store = getStore(&apos;mashup-cache&apos;);
+        const cached = await store.get(&apos;latest-results&apos;, { type: &apos;json&apos; });
+        
+        if (cached &amp;amp;&amp;amp; Date.now() - cached.timestamp &amp;lt; CACHE_TTL_MS) {
+        console.log(&apos;Returning cached mashups from Netlify Blobs&apos;);
+        return Response.json(cached.results);
+        }
+        
+        console.log(&apos;Cache miss or expired — fetching fresh mashups from SearchApi&apos;);
+        const [youtubeResults, tiktokResults] = await Promise.all([
+        getYouTubeMashups(apiKey),
+        getTikTokMashups(apiKey)
+        ]);
+        
+        const combined = [...youtubeResults, ...tiktokResults];
+        
+        // Sort newest first
+        combined.sort((a, b) =&amp;gt; new Date(b.date) - new Date(a.date));
+        
+        await store.setJSON(&apos;latest-results&apos;, {
+        timestamp: Date.now(),
+        results: combined
+        });
+        
+        return Response.json(combined);
+        } catch (error) {
+        console.error(&apos;Error fetching mashups:&apos;, error);
+        return Response.json(
+        { error: &apos;Failed to load mashup videos.&apos; },
+        { status: 500 }
+        );
+        }
+        };
+        
+        export const config = {
+        path: &apos;/api/mashups&apos;
+        };
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;You can see the two SearchApi wrappers which get combined into one sorted array when done. I&apos;m also using Netlify Blobs for lightweight caching.&lt;/p&gt;
+        &lt;p&gt;And that&apos;s pretty much it. I will share one final little oddity I ran into, completely separate from SearchApi. TikTok&apos;s embed code was &lt;em&gt;very&lt;/em&gt; buggy for me. I had wanted all the results to play &lt;em&gt;on&lt;/em&gt; the dashboard, but I ran into constant issues with TikTok&apos;s embed code. I decided to punt and simply link out to a new tab for those results. If you would like to see the complete code for the application, you may find it here: &lt;a href=&quot;https://github.com/cfjedimaster/mashupviewer&quot;&gt;https://github.com/cfjedimaster/mashupviewer&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;Enjoy - and dance your heart out!&lt;/p&gt;
+        &lt;p&gt;Photo by &lt;a href=&quot;https://unsplash.com/@ekrull?utm_source=unsplash&amp;amp;utm_medium=referral&amp;amp;utm_content=creditCopyText&quot;&gt;Eric Krull&lt;/a&gt; on &lt;a href=&quot;https://unsplash.com/photos/black-vinyl-record-on-black-vinyl-record-fi3_lDi3qPE?utm_source=unsplash&amp;amp;utm_medium=referral&amp;amp;utm_content=creditCopyText&quot;&gt;Unsplash&lt;/a&gt;&lt;/p&gt;
+      </content:encoded>
+    </item>
     <item>
       <title>My To Do - Replacing what Microsoft is Killing</title>
       <link>https://www.raymondcamden.com/2026/11/24/my-to-do-replacing-what-microsoft-is-killing</link>
       <guid>https://www.raymondcamden.com/2026/11/24/my-to-do-replacing-what-microsoft-is-killing</guid>
-      <pubDate>Sun, 29 Nov 2026 22:08:12 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 05:34:14 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Earlier this week I &lt;a href=&quot;https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya&quot;&gt;shared&lt;/a&gt; the bad news that Microsoft is killing off To Do, one of the best, simplest apps around. I built a simple &lt;a href=&quot;https://todoexport.netlify.app/&quot;&gt;export tool&lt;/a&gt; to let you get your existing To Dos in either JSON or HTML format. At the time, I hinted at a plan to replace the app, and today I&apos;m happy to share it.&lt;/p&gt;
         &lt;p&gt;&lt;a href=&quot;https://mytodo.raymondcamden.com/&quot;&gt;My To Do&lt;/a&gt; is a web application based &lt;em&gt;heavily&lt;/em&gt; on the UI and functionality of Microsoft&apos;s app. It&apos;s got a few lists built in, but then lets you add your own and create to dos to your heart&apos;s content. Functionality includes:&lt;/p&gt;
@@ -32,7 +621,7 @@
       <title>Links For You (11/22/26)</title>
       <link>https://www.raymondcamden.com/2026/11/22/links-for-you-112226</link>
       <guid>https://www.raymondcamden.com/2026/11/22/links-for-you-112226</guid>
-      <pubDate>Sun, 29 Nov 2026 22:08:12 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 05:34:14 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Happy Slaughter of the Turkeys week, or Thanksgiving if you will. I&apos;m usually pretty honest about what&apos;s going on with my life, good or bad, and with that in mind, the past few weeks, and some time before that, have been pretty bad. I&apos;m not going to go into why, but I will say it makes me so incredibly appreciative (and thankful of course), for the people around me. My friends, my family, and most of all my wife help keep sane. Well, relatively so. ;)&lt;/p&gt;
         &lt;p&gt;Here&apos;s some links for what will hopefully be a quiet week. Happy Thanksgiving!&lt;/p&gt;
@@ -61,7 +650,7 @@
       <title>Microsoft To Do fan? I&apos;ve got (bad) news for ya...</title>
       <link>https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya</link>
       <guid>https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya</guid>
-      <pubDate>Sun, 29 Nov 2026 22:08:12 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 05:34:14 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Yesterday it was announced that Microsoft was killing off one of it&apos;s best apps, To Do: &lt;a href=&quot;https://www.theverge.com/tech/1037558/microsoft-to-do-shutdown-planner&quot;&gt;&amp;quot;Microsoft is killing its great tasks app in favor of its worse tasks app&amp;quot;&lt;/a&gt;. This is a &lt;em&gt;real&lt;/em&gt; bummer as the app is easily one of the best I&apos;ve seen. Simple, clean, only does what it needs to do, and even as someone who is pro-AI, its one of the few apps that have resisted the urge to add AI just to add AI.&lt;/p&gt;
         &lt;p&gt;Obviously To Do apps are everywhere, and nearly every demo out there uses the same idea, but this one really clicked with me. I used it as a dumping ground for blog ideas, to help me remember things to do before I travel, and more. Honestly, it was less a task list really and more a way to remember things that didn&apos;t feel like they should be &apos;notes&apos;.&lt;/p&gt;
@@ -77,7 +666,7 @@
       <title>A Quick Demo of Gemini&apos;s Decisions API</title>
       <link>https://www.raymondcamden.com/2026/11/14/a-quick-demo-of-geminis-decisions-api</link>
       <guid>https://www.raymondcamden.com/2026/11/14/a-quick-demo-of-geminis-decisions-api</guid>
-      <pubDate>Sun, 29 Nov 2026 22:08:12 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 05:34:14 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Yesterday, Google formally released their new &lt;a href=&quot;https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/&quot;&gt;Decisions API&lt;/a&gt;, and it&apos;s a pretty important new addition to Gemini in general, so I thought I&apos;d share a quick introduction and demo to give you an idea of how it can be used. Of course, the first thing I need to do is explain what it is and why you should care.&lt;/p&gt;
         &lt;h2 id=&quot;decisions-api%3F&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#decisions-api%3F&quot;&gt;Decisions API?&lt;/a&gt;&lt;/h2&gt;
@@ -320,7 +909,7 @@
       <title>Porting My Bots to Netlify</title>
       <link>https://www.raymondcamden.com/2026/11/13/porting-my-bots-to-netlify</link>
       <guid>https://www.raymondcamden.com/2026/11/13/porting-my-bots-to-netlify</guid>
-      <pubDate>Sun, 29 Nov 2026 22:08:12 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 05:34:14 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;I&apos;ve got a number of &lt;a href=&quot;/bots&quot;&gt;bots&lt;/a&gt; I&apos;ve built for both fun and learning (well mostly fun), most of which were running on &lt;a href=&quot;https://pipedream.com&quot;&gt;Pipedream&lt;/a&gt;. Sadly, Pipedream is shutting down. I&apos;d naturally consider &lt;a href=&quot;https://val.town&quot;&gt;Val Town&lt;/a&gt; instead... but it&apos;s shutting down too. Yeah, wonderful times in tech these days, eh?&lt;/p&gt;
         &lt;p&gt;I was a bit unsure of what to do with them. Cloudflare has excellent serverless support and I knew I could move them there, but instead I decided to wrap them into my site here itself. I was hesitant to do so at first - these bots really aren&apos;t part of my blog - but given that they&apos;re tiny (just one file, ignoring any dependencies), I figured I&apos;d bring em home and run them here.&lt;/p&gt;
@@ -566,7 +1155,7 @@
       <title>Migrating My Notes App to Supabase</title>
       <link>https://www.raymondcamden.com/2026/11/10/migrating-my-notes-app-to-supabase</link>
       <guid>https://www.raymondcamden.com/2026/11/10/migrating-my-notes-app-to-supabase</guid>
-      <pubDate>Sun, 29 Nov 2026 22:08:12 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 05:34:14 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Every now and then I put a service, API, framework, etc on my list of things to look at, and when I eventually get around to it, I wish I had made the time sooner. That&apos;s absolutely the case today. About two weeks ago I blogged about how I used &lt;a href=&quot;https://tinyjs.app/index.html&quot;&gt;TinyJS&lt;/a&gt; to build a desktop note application. This worked great and made use of a local SQLite database on the machine for storage. I was curious about how I&apos;d migrate this to a &amp;quot;real&amp;quot; network based storage system that could be used in multiple places and tied to a particular account. I asked my AI agent (in this case, Claude, which I tend to use for all of my ad hoc questions about stuff) if &lt;a href=&quot;https://supabase.com&quot;&gt;Supabase&lt;/a&gt; would be an appropriate solution for this, and the response I got impressed the heck out of me.&lt;/p&gt;
         &lt;p&gt;I knew Supabase was an online database system, and honestly, that&apos;s about all I knew. What I found out was it included a heck of a lot more. As just a high level overview, you get:&lt;/p&gt;
@@ -644,7 +1233,7 @@
       <title>TIL - Postman and OAuth</title>
       <link>https://www.raymondcamden.com/2026/11/07/til-postman-and-oauth</link>
       <guid>https://www.raymondcamden.com/2026/11/07/til-postman-and-oauth</guid>
-      <pubDate>Sun, 29 Nov 2026 22:08:12 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 05:34:14 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;A few years back I shared two cool tips I learned about Postman (&lt;a href=&quot;https://www.raymondcamden.com/2024/05/22/dynamically-creating-variables-in-postman&quot;&gt;&amp;quot;Dynamically Creating Variables in Postman&amp;quot;&lt;/a&gt; and &lt;a href=&quot;https://www.raymondcamden.com/2024/05/24/creating-visualizations-in-postman&quot;&gt;&amp;quot;Creating Visualizations in Postman&amp;quot;&lt;/a&gt;). At the time, I noted that these were both well documented features in Postman and if I had bothered to actually spend some time in the docs, I would have known about those features already. Obviously after I wrote those posts I made the time to do that. Obviously... right?&lt;/p&gt;
         &lt;p&gt;Of course not. So what follows is something that probably most of you already know, but that I was really excited to discover today so if at least one person gets excited about this as well, then my job is done.&lt;/p&gt;
@@ -711,7 +1300,7 @@
       <title>Getting Structured Data from Web Pages with AI and Re-usable Specs</title>
       <link>https://www.raymondcamden.com/2026/11/05/getting-structured-data-from-web-pages-with-ai-and-re-usable-specs</link>
       <guid>https://www.raymondcamden.com/2026/11/05/getting-structured-data-from-web-pages-with-ai-and-re-usable-specs</guid>
-      <pubDate>Sun, 29 Nov 2026 22:08:12 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 05:34:14 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;As I say from time to time, every now and then I build something as a proof of concept and the result is... ok? I&apos;m not really sure if the idea actually made sense and if the final result is usable, but the exploration was interesting enough that I think it warrants sharing with you good people. That&apos;s what today&apos;s post is.&lt;/p&gt;
         &lt;p&gt;This demo all began with a simple idea - how do you handle getting RSS like content from a site that doesn&apos;t actually have an RSS feed? This typically relies on looking at the page as data to be parsed.&lt;/p&gt;
@@ -1435,7 +2024,7 @@
       <title>Links For You (11/1/26)</title>
       <link>https://www.raymondcamden.com/2026/11/01/links-for-you-11126</link>
       <guid>https://www.raymondcamden.com/2026/11/01/links-for-you-11126</guid>
-      <pubDate>Sun, 29 Nov 2026 22:08:12 GMT</pubDate>
+      <pubDate>Tue, 01 Dec 2026 05:34:14 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Happy Sunday, and happy &amp;quot;Saints have a bye week so they can&apos;t lose&amp;quot; day. That may be bitter and I shouldn&apos;t write off their season yet but... maybe next year? Of course, this is just one more kinda crappy thing going on amongst a giant pile of other crappy things so - let&apos;s just get right to the links, shall we?&lt;/p&gt;
         &lt;h2 id=&quot;when-job-hunting-turns-into-a-security-lesson&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#when-job-hunting-turns-into-a-security-lesson&quot;&gt;When job hunting turns into a security lesson&lt;/a&gt;&lt;/h2&gt;
@@ -1456,330 +2045,6 @@
         &lt;script defer src=&quot;https://cdnjs.cloudflare.com/ajax/libs/lite-youtube-embed/0.3.2/lite-yt-embed.js&quot;&gt;&lt;/script&gt;
         &lt;link rel=&quot;stylesheet&quot; href=&quot;https://cdnjs.cloudflare.com/ajax/libs/lite-youtube-embed/0.3.2/lite-yt-embed.css&quot; integrity=&quot;sha512-utq8YFW0J2abvPCECXM0zfICnIVpbEpW4lI5gl01cdJu+Ct3W6GQMszVITXMtBLJunnaTp6bbzk5pheKX2XuXQ==&quot; crossorigin=&quot;anonymous&quot; referrerpolicy=&quot;no-referrer&quot; /&gt;
         &lt;p&gt;
-      </content:encoded>
-    </item>
-    <item>
-      <title>Generating PDF Invoices from Word Templates with officeParser</title>
-      <link>https://www.raymondcamden.com/2026/10/27/generating-pdf-invoices-from-word-templates-with-officeparser</link>
-      <guid>https://www.raymondcamden.com/2026/10/27/generating-pdf-invoices-from-word-templates-with-officeparser</guid>
-      <pubDate>Sun, 29 Nov 2026 22:08:12 GMT</pubDate>
-      <content:encoded>
-        &lt;p&gt;Last week I shared a demo (&lt;a href=&quot;https://www.raymondcamden.com/2026/10/17/generating-pdfs-from-word-templates-with-officeparser%5D&quot;&gt;&amp;quot;Generating PDFs from Word Templates with officeParser&amp;quot;&lt;/a&gt;) that made use of the awesome &lt;a href=&quot;https://officeparser.harshankur.com/&quot;&gt;officeParser&lt;/a&gt; open source library. That demo was a simple &amp;quot;customer report&amp;quot; web app that took custom data and a Word template. Once the form was submitted, the library converted tokens in the Word template to real data and output a PDF. I decided to build another demo using the library, this time on the server with a simple Node.js script.&lt;/p&gt;
-        &lt;p&gt;As I mentioned previously, this new feature mimics Adobe&apos;s &lt;a href=&quot;https://developer.adobe.com/document-services/docs/overview/document-generation-api/&quot;&gt;Document Generation API&lt;/a&gt;. At the time I wrote my blog post, the library just supported simple transformations. So given `` in your Word template, if you passed a name value of &apos;Ray&apos;, you would see that in the resulting PDF.&lt;/p&gt;
-        &lt;p&gt;Now the library&apos;s been updated to support:&lt;/p&gt;
-        &lt;ul&gt;
-        &lt;li&gt;Conditional logic&lt;/li&gt;
-        &lt;li&gt;Looping&lt;/li&gt;
-        &lt;li&gt;Formatting of values&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;p&gt;Basically, and no shade to Adobe (not that I think they care), this open source library replicates the most of the same functionality, on your server, for free.&lt;/p&gt;
-        &lt;p&gt;Given these new features, I thought a simple &amp;quot;data invoicing system&amp;quot; would be a good demo. The idea being:&lt;/p&gt;
-        &lt;ul&gt;
-        &lt;li&gt;You have data for invoices, usually in a database, but for me, just a JSON file.&lt;/li&gt;
-        &lt;li&gt;You have a Word template for the invoice.&lt;/li&gt;
-        &lt;li&gt;A script combines this together and spits out PDFs.&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;p&gt;The first thing I built was the Word template. I used one of the built-in Word templates and modified it a bit. The screenshot below is from Word&apos;s online viewer which frankly looks pretty jank. In my desktop Word it looked a lot better:&lt;/p&gt;
-        &lt;p&gt;
-        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/10/word1.jpg&quot; loading=&quot;lazy&quot; alt=&quot;Word template&quot; class=&quot;imgborder imgcenter&quot;&gt;
-        &lt;/p&gt;
-        &lt;p&gt;In this template you can see the simple tokens but also an example of looping in the table using &lt;code&gt;for line in lineItems&lt;/code&gt;. Also note the formatting on the dollar amounts. I could have found a way to get conditionals in, but figured this was interesting enough.&lt;/p&gt;
-        &lt;p&gt;My raw data is just JSON. Here&apos;s part of the file:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-json&quot;&gt;{
-        &amp;quot;invoices&amp;quot;: [
-        {
-        &amp;quot;invoiceNumber&amp;quot;: 100,
-        &amp;quot;name&amp;quot;: &amp;quot;Ada Lovelace&amp;quot;,
-        &amp;quot;email&amp;quot;: &amp;quot;ada@example.com&amp;quot;,
-        &amp;quot;lineItems&amp;quot;: [
-        {
-        &amp;quot;description&amp;quot;: &amp;quot;Consulting&amp;quot;,
-        &amp;quot;quantity&amp;quot;: 3,
-        &amp;quot;unitCost&amp;quot;: 150
-        },
-        {
-        &amp;quot;description&amp;quot;: &amp;quot;Travel expenses&amp;quot;,
-        &amp;quot;quantity&amp;quot;: 1,
-        &amp;quot;unitCost&amp;quot;: 48.75
-        }
-        ]
-        },
-        {
-        &amp;quot;invoiceNumber&amp;quot;: 101,
-        &amp;quot;name&amp;quot;: &amp;quot;Grace Hopper&amp;quot;,
-        &amp;quot;email&amp;quot;: &amp;quot;grace@example.com&amp;quot;,
-        &amp;quot;lineItems&amp;quot;: [
-        {
-        &amp;quot;description&amp;quot;: &amp;quot;Database review&amp;quot;,
-        &amp;quot;quantity&amp;quot;: 2,
-        &amp;quot;unitCost&amp;quot;: 225
-        }
-        ]
-        },
-        {
-        &amp;quot;invoiceNumber&amp;quot;: 102,
-        &amp;quot;name&amp;quot;: &amp;quot;Katherine Johnson&amp;quot;,
-        &amp;quot;email&amp;quot;: &amp;quot;katherine@example.com&amp;quot;,
-        &amp;quot;lineItems&amp;quot;: [
-        {
-        &amp;quot;description&amp;quot;: &amp;quot;Orbital trajectory analysis&amp;quot;,
-        &amp;quot;quantity&amp;quot;: 2,
-        &amp;quot;unitCost&amp;quot;: 310
-        },
-        {
-        &amp;quot;description&amp;quot;: &amp;quot;Technical review&amp;quot;,
-        &amp;quot;quantity&amp;quot;: 3,
-        &amp;quot;unitCost&amp;quot;: 85.5
-        },
-        {
-        &amp;quot;description&amp;quot;: &amp;quot;Project meeting&amp;quot;,
-        &amp;quot;quantity&amp;quot;: 1,
-        &amp;quot;unitCost&amp;quot;: 120
-        }
-        ]
-        },
-        {
-        &amp;quot;invoiceNumber&amp;quot;: 103,
-        &amp;quot;name&amp;quot;: &amp;quot;Alan Turing&amp;quot;,
-        &amp;quot;email&amp;quot;: &amp;quot;alan@example.com&amp;quot;,
-        &amp;quot;lineItems&amp;quot;: [
-        {
-        &amp;quot;description&amp;quot;: &amp;quot;Systems consulting&amp;quot;,
-        &amp;quot;quantity&amp;quot;: 4,
-        &amp;quot;unitCost&amp;quot;: 175
-        },
-        {
-        &amp;quot;description&amp;quot;: &amp;quot;Prototype review&amp;quot;,
-        &amp;quot;quantity&amp;quot;: 2,
-        &amp;quot;unitCost&amp;quot;: 240
-        },
-        {
-        &amp;quot;description&amp;quot;: &amp;quot;Documentation&amp;quot;,
-        &amp;quot;quantity&amp;quot;: 6,
-        &amp;quot;unitCost&amp;quot;: 42.5
-        },
-        {
-        &amp;quot;description&amp;quot;: &amp;quot;Materials&amp;quot;,
-        &amp;quot;quantity&amp;quot;: 1,
-        &amp;quot;unitCost&amp;quot;: 63.25
-        }
-        ]
-        }
-        ]
-        }
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;And finally, here&apos;s the script that does the processing:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;const { readFile, mkdir, writeFile } = require(&apos;node:fs/promises&apos;)
-        const path = require(&apos;node:path&apos;)
-        const { OfficeConverter, OfficeTemplate } = require(&apos;officeparser&apos;)
-        
-        function isRecord(value) {
-        return value !== null &amp;amp;&amp;amp; typeof value === &apos;object&apos; &amp;amp;&amp;amp; !Array.isArray(value)
-        }
-        
-        function requireText(value, label) {
-        if (typeof value !== &apos;string&apos; || value.trim() === &apos;&apos;) {
-        throw new Error(`${label} must be a non-empty string.`)
-        }
-        
-        return value.trim()
-        }
-        
-        function toCents(value, label) {
-        if (typeof value !== &apos;number&apos; || !Number.isFinite(value) || value &amp;lt; 0) {
-        throw new Error(`${label} must be a non-negative number.`)
-        }
-        
-        const cents = Math.round((value + Number.EPSILON) * 100)
-        if (!Number.isSafeInteger(cents)) {
-        throw new Error(`${label} is too large to represent as currency.`)
-        }
-        
-        return cents
-        }
-        
-        function buildInvoiceData(json, issuedOn = new Date()) {
-        if (!isRecord(json) || !Array.isArray(json.invoices) || json.invoices.length === 0) {
-        throw new Error(&apos;The JSON file must contain a non-empty &amp;quot;invoices&amp;quot; array.&apos;)
-        }
-        
-        const invoiceDate = [
-        issuedOn.getFullYear(),
-        String(issuedOn.getMonth() + 1).padStart(2, &apos;0&apos;),
-        String(issuedOn.getDate()).padStart(2, &apos;0&apos;),
-        ].join(&apos;-&apos;)
-        
-        return json.invoices.map((invoice, invoiceIndex) =&amp;gt; {
-        const invoiceLabel = `Invoice ${invoiceIndex + 1}`
-        if (!isRecord(invoice)) {
-        throw new Error(`${invoiceLabel} must be an object.`)
-        }
-        
-        if (!Number.isSafeInteger(invoice.invoiceNumber) || invoice.invoiceNumber &amp;lt;= 0) {
-        throw new Error(`${invoiceLabel} invoiceNumber must be a positive whole number.`)
-        }
-        
-        const recipientName = requireText(invoice.name, `${invoiceLabel} name`)
-        const recipientEmail = requireText(invoice.email, `${invoiceLabel} email`)
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipientEmail)) {
-        throw new Error(`${invoiceLabel} email must be a valid email address.`)
-        }
-        if (!Array.isArray(invoice.lineItems) || invoice.lineItems.length === 0) {
-        throw new Error(`${invoiceLabel} must contain at least one line item.`)
-        }
-        
-        let subtotalCents = 0
-        const lineItems = invoice.lineItems.map((item, itemIndex) =&amp;gt; {
-        const itemLabel = `${invoiceLabel} line item ${itemIndex + 1}`
-        if (!isRecord(item)) {
-        throw new Error(`${itemLabel} must be an object.`)
-        }
-        
-        const description = requireText(item.description, `${itemLabel} description`)
-        if (!Number.isSafeInteger(item.quantity) || item.quantity &amp;lt;= 0) {
-        throw new Error(`${itemLabel} quantity must be a positive whole number.`)
-        }
-        
-        const unitCostCents = toCents(item.unitCost, `${itemLabel} unitCost`)
-        const lineTotalCents = unitCostCents * item.quantity
-        if (!Number.isSafeInteger(lineTotalCents) || !Number.isSafeInteger(subtotalCents + lineTotalCents)) {
-        throw new Error(`${itemLabel} total is too large to represent as currency.`)
-        }
-        subtotalCents += lineTotalCents
-        
-        return {
-        description,
-        quantity: item.quantity,
-        unitCost: unitCostCents / 100,
-        total: lineTotalCents / 100,
-        lineTotal: lineTotalCents / 100,
-        }
-        })
-        
-        const invoiceNumber = String(invoice.invoiceNumber)
-        const salesTaxCents = Math.round(subtotalCents / 20)
-        const totalCents = subtotalCents + salesTaxCents
-        if (!Number.isSafeInteger(totalCents)) {
-        throw new Error(`${invoiceLabel} total due is too large to represent as currency.`)
-        }
-        
-        return {
-        invoiceNumber,
-        invoiceDate,
-        recipientName,
-        recipientEmail,
-        lineItems,
-        subtotal: subtotalCents / 100,
-        salesTax: salesTaxCents / 100,
-        total: totalCents / 100,
-        }
-        })
-        }
-        
-        function makeFilename(invoice) {
-        const customerSlug = invoice.recipientName
-        .normalize(&apos;NFKD&apos;)
-        .replace(/[\u0300-\u036f]/g, &apos;&apos;)
-        .replace(/[^a-z0-9]+/gi, &apos;-&apos;)
-        .replace(/^-|-$/g, &apos;&apos;)
-        .toLowerCase() || &apos;customer&apos;
-        
-        return `${invoice.invoiceNumber.toLowerCase()}-${customerSlug}.pdf`
-        }
-        
-        async function generateInvoices(inputPath, outputPath, templatePath) {
-        const input = JSON.parse(await readFile(inputPath, &apos;utf8&apos;))
-        const invoices = buildInvoiceData(input)
-        const template = await readFile(templatePath)
-        
-        await mkdir(outputPath, { recursive: true })
-        
-        const renderedDocuments = await OfficeTemplate.render(template, {
-        data: invoices,
-        onMissing: &apos;error&apos;,
-        })
-        if (!Array.isArray(renderedDocuments) || renderedDocuments.length !== invoices.length) {
-        throw new Error(&apos;officeparser did not return one rendered document per invoice.&apos;)
-        }
-        
-        for (const [index, invoice] of invoices.entries()) {
-        const renderedDocx = renderedDocuments[index]
-        if (!(renderedDocx instanceof Uint8Array)) {
-        throw new Error(`officeparser did not return a rendered document for ${invoice.invoiceNumber}.`)
-        }
-        
-        const { value: pdfBytes } = await OfficeConverter.convert(renderedDocx, &apos;pdf&apos;, {
-        generatorConfig: {
-        pdfConfig: { engine: &apos;native&apos; },
-        },
-        })
-        
-        if (!(pdfBytes instanceof Uint8Array)) {
-        throw new Error(`officeparser did not return PDF data for ${invoice.invoiceNumber}.`)
-        }
-        
-        const outputFile = path.join(outputPath, makeFilename(invoice))
-        await writeFile(outputFile, pdfBytes)
-        console.log(`Created ${outputFile}`)
-        }
-        }
-        
-        async function main(args) {
-        if (args[0] === &apos;--help&apos; || args[0] === &apos;-h&apos;) {
-        console.log(&apos;Usage: node script.js [invoices.json] [output-directory]&apos;)
-        return
-        }
-        if (args.length &amp;gt; 2) {
-        throw new Error(&apos;Usage: node script.js [invoices.json] [output-directory]&apos;)
-        }
-        
-        const inputPath = args[0]
-        ? path.resolve(args[0])
-        : path.join(__dirname, &apos;invoices.json&apos;)
-        const outputPath = args[1]
-        ? path.resolve(args[1])
-        : path.join(__dirname, &apos;output&apos;)
-        const templatePath = path.join(__dirname, &apos;invoiceTemplate.docx&apos;)
-        
-        await generateInvoices(inputPath, outputPath, templatePath)
-        }
-        
-        if (require.main === module) {
-        main(process.argv.slice(2)).catch((error) =&amp;gt; {
-        console.error(&apos;Invoice generation failed:&apos;, error)
-        process.exitCode = 1
-        })
-        }
-        
-        module.exports = { buildInvoiceData, generateInvoices, makeFilename }
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;It can be run at the CLI and takes arguments for where the data is and where to write it out - along with basic defaults for each. &lt;code&gt;buildInvoiceData&lt;/code&gt; does the job of mapping the &apos;raw&apos; data to what I need for the operation. This is something I did with Adobe&apos;s APIs as well. Rarely was the source data in a shape that mapped directly to the Word template, so a bit of shaping handles that transformation.&lt;/p&gt;
-        &lt;p&gt;The officeParser library part is here:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;const renderedDocuments = await OfficeTemplate.render(template, {
-        data: invoices,
-        onMissing: &apos;error&apos;,
-        })
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;That second arg is interesting. If the Word template references a value you don&apos;t pass, you can have the library simply ignore it, or throw an error. I like throwing an error as it makes it obvious when you&apos;ve screwed something up.&lt;/p&gt;
-        &lt;p&gt;After the conversion is done, the bits are all saved out to PDFs using the invoice number and name of the person getting the invoice.&lt;/p&gt;
-        &lt;p&gt;There&apos;s a bit more to the script above, but the gist is - read the data, shape it, pass it along with the template, save the result.&lt;/p&gt;
-        &lt;p&gt;Here&apos;s an example of how one looks:&lt;/p&gt;
-        &lt;div id=&quot;pdf-viewer-1&quot; style=&quot;width: 100%; height: 500px; margin-bottom: 30px&quot;&gt;&lt;/div&gt;
-        &lt;script type=&quot;module&quot;&gt;
-        import EmbedPDF, { ZoomMode } from &apos;https://cdn.jsdelivr.net/npm/@embedpdf/snippet@2/dist/embedpdf.js&apos;;
-        
-        EmbedPDF.init({
-        type: &apos;container&apos;,
-        target: document.getElementById(&apos;pdf-viewer-1&apos;),
-        src: &apos;https://static.raymondcamden.com/images/2026/10/106-radia-perlman.pdf&apos;,
-        theme: { preference: &apos;system&apos; },
-        disabledCategories: [&apos;annotation&apos;],
-        zoom: {
-        defaultZoomLevel: ZoomMode.FitWidth
-        }
-        });
-        &lt;/script&gt;
-        &lt;p&gt;Pretty cool, right? I mean, we all agree, PDFs are REALLY COOL! Anyway, you can grab all the bits, along with the Word template and sample output here: &lt;a href=&quot;https://github.com/cfjedimaster/webdemos/tree/master/officeparser/invoice&quot;&gt;https://github.com/cfjedimaster/webdemos/tree/master/officeparser/invoice&lt;/a&gt;&lt;/p&gt;
       </content:encoded>
     </item>
   </channel>
