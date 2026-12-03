@@ -4,12 +4,338 @@
     <title>dev RSS - 네이버 D2</title>
     <link>https://d2.naver.com</link>
     <description>네이버 D2 RSS 피드</description>
-    <lastBuildDate>Wed, 02 Dec 2026 13:24:46 GMT</lastBuildDate>
+    <lastBuildDate>Thu, 03 Dec 2026 17:34:47 GMT</lastBuildDate>
+    <item>
+      <title>JuiceFS P2P 워밍업 - GPU 노드들이 캐시를 서로 나눠 채우게 하기</title>
+      <link>https://d2.naver.com/helloworld/9583491</link>
+      <guid>https://d2.naver.com/helloworld/9583491</guid>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <content:encoded>
+        &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;AI 모델을 학습하거나 서빙할 때는 가중치와 학습 데이터를 공유 파일 시스템 하나에 올려 두고, 여러 GPU 노드가 같은 데이터를 동시에 읽는 구성이 일반적입니다. JuiceFS처럼 오브젝트 스토리지를 백엔드로 쓰는 파일 시스템은 이런 구성에 잘 맞습니다. 데이터는 오브젝트 스토리지에 한 벌만 있고, 각 노드가 그것을 마운트해서 함께 읽습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;네이버에서 JuiceFS를 도입한 과정은 &lt;a href=&quot;https://d2.naver.com/helloworld/4555524&quot; rel=&quot;nofollow&quot;&gt;AI 플랫폼을 위한 스토리지 JuiceFS 도입기&lt;/a&gt;, Hadoop 생태계와의 연동은 &lt;a href=&quot;https://d2.naver.com/helloworld/5215257&quot; rel=&quot;nofollow&quot;&gt;JuiceFS: 오브젝트 스토리지를 활용하는 HDFS 호환 분산 파일 시스템&lt;/a&gt;에서 다뤘습니다. 이 글은 그 이후에 부딪힌 문제를 다룹니다. 여러 GPU 노드가 동시에 캐시를 워밍업하면 노드마다 같은 데이터를 따로 내려받게 됩니다. 이 중복 전송 문제를 해결하기 위해, 노드끼리 캐시를 나눠 채우는 P2P 워밍업을 설계했습니다. 그 결과 10개 노드가 100GiB 데이터셋을 동시에 워밍업했을 때, 각자 내려받는 경우보다 워밍업은 4.7배 빨라졌고 오브젝트 스토리지 읽기는 85% 줄었습니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;워밍업이 필요한 이유&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;JuiceFS는 파일을 통째로 오브젝트 스토리지에 올리지 않고, 고정 크기의 &apos;블록&apos;(기본 4MiB, 최대 16MiB) 단위로 쪼개 저장합니다. 파일 크기와 관계없이 실제로 읽고 쓰는 최소 단위는 이 블록입니다. 데이터셋처럼 큰 파일도 결국 블록 수천 개로 이루어집니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;JuiceFS의 읽기 경로는 커널 페이지 캐시, 프로세스 캐시, 로컬 디스크 캐시를 거쳐 오브젝트 스토리지에 이릅니다. 이 다층 캐시 구조는 &lt;a href=&quot;https://d2.naver.com/helloworld/4555524&quot; rel=&quot;nofollow&quot;&gt;AI 플랫폼을 위한 스토리지 JuiceFS 도입기&lt;/a&gt;에서 이미 다뤘습니다. 오브젝트 스토리지는 노드 밖의 원격 스토리지이므로, 읽으려는 블록이 로컬 디스크 캐시에 없으면 네트워크를 거쳐 받아 와야 하고 그만큼 지연이 생깁니다. 캐시가 비어 있으면 이 지연이 블록마다 반복됩니다. 학습의 첫 에포크(epoch)나 서빙의 첫 요청이 이 지연을 그대로 겪으면 GPU는 데이터를 기다리며 유휴 상태가 됩니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;따라서 실제 읽기가 시작되기 전에 로컬 디스크 캐시를 미리 채워 두어야 합니다. 이 절차를 &apos;워밍업&apos;이라고 합니다. 워밍업을 먼저 실행하면 데이터를 기다리는 시간이 GPU 할당 전으로 옮겨 가고, 계산은 끊기지 않습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd1-warmup-timing.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd1-warmup-timing.svg&quot; alt=&quot;워밍업이 없으면 첫 에포크 동안 GPU가 오브젝트 스토리지 응답을 기다리며 노는 구간이 반복되고, 미리 워밍업하면 그 대기가 GPU 할당 전으로 옮겨 가 계산이 끊기지 않는 모습&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 1 워밍업 여부에 따른 GPU 대기 시점&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;JuiceFS는 워밍업을 위한 &lt;a href=&quot;https://juicefs.com/docs/community/command_reference/#warmup&quot; rel=&quot;nofollow&quot;&gt;&lt;code class=&quot;notranslate&quot;&gt;juicefs warmup&lt;/code&gt;&lt;/a&gt; 명령을 제공합니다. 경로를 지정하면 그 아래에 있는 파일의 블록을 오브젝트 스토리지에서 내려받아 로컬 디스크 캐시에 채워 둡니다. P2P 워밍업이 채우는 것도 이 로컬 디스크 캐시입니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;동시 워밍업의 세 가지 문제&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;code class=&quot;notranslate&quot;&gt;juicefs warmup&lt;/code&gt;은 클라이언트 한 대가 혼자 캐시를 채우는 상황을 전제로 설계되어 있습니다. 하지만 여러 노드가 동시에 워밍업하는 상황은 흔합니다. 분산 학습 Job이나 서빙 배포는 노드를 한 대씩 차례로 시작하지 않습니다. 같은 데이터셋을 마운트한 Pod 여러 개가 한꺼번에 실행되고, 모두 같은 시점에 첫 읽기를 준비합니다. 따라서 노드가 N대라면 워밍업 N개가 동시에 시작됩니다. 이 글에서는 같은 데이터셋을 함께 워밍업하는 노드를 서로의 &apos;피어&apos;라고 부르겠습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이렇게 여러 노드가 동시에 워밍업하면 세 가지 문제가 생깁니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;첫 번째는 스토리지 대역폭입니다. 노드들이 서로의 존재를 모른 채 같은 블록을 각자 내려받으면, 오브젝트 스토리지는 같은 데이터를 N번 내보내야 합니다. 100GiB 데이터셋을 10개 노드가 동시에 워밍업하면 전송량은 100GiB × 10 = 1,000GiB가 되고, 노드가 늘어나는 만큼 전송량도 커집니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;문제는 이 대역폭을 마음껏 쓸 수 없다는 점입니다. 네이버의 오브젝트 스토리지는 여러 서비스가 함께 사용하는 사내 공용 스토리지입니다. 그래서 한 사용자의 트래픽이 다른 서비스에 영향을 주지 않도록 사용자별 상한을 두고 운영합니다. 피어당 오브젝트 스토리지 다운로드를 1,000Mbps(125MB/s)로 제한한 환경에서 10개 노드가 각자 내려받게 하고 측정하니 17분이 걸렸습니다. 사내 환경이 아니더라도 사정은 같습니다. 퍼블릭 클라우드의 오브젝트 스토리지는 요청 수와 전송량에 따라 과금되므로, 중복 전송은 그대로 비용이 됩니다. 따라서 대역폭을 늘리는 방법이 아니라 오브젝트 스토리지로 몰리는 트래픽 자체를 줄이는 방법으로 부하를 해결해야 합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;두 번째는 메타데이터 엔진 부하입니다. 워밍업을 시작하려면 먼저 대상 경로 아래의 파일을 스캔해서 각 파일이 어떤 블록으로 이뤄져 있는지 알아내야 합니다. 지금의 &lt;code class=&quot;notranslate&quot;&gt;juicefs warmup&lt;/code&gt;은 이 스캔을 노드마다 독립적으로 수행합니다. 그래서 N개 노드가 같은 경로를 동시에 스캔하면 메타데이터 엔진이 처리해야 하는 조회량은 노드 수(&lt;math-renderer class=&quot;js-inline-math&quot; style=&quot;display: inline-block&quot; data-run-id=&quot;16749eccaa20b120bcb0386be53e204c&quot;&gt;$N$&lt;/math-renderer&gt;)와 파일 수(&lt;math-renderer class=&quot;js-inline-math&quot; style=&quot;display: inline-block&quot; data-run-id=&quot;16749eccaa20b120bcb0386be53e204c&quot;&gt;$M$&lt;/math-renderer&gt;)를 곱한 만큼, 즉 &lt;math-renderer class=&quot;js-inline-math&quot; style=&quot;display: inline-block&quot; data-run-id=&quot;16749eccaa20b120bcb0386be53e204c&quot;&gt;$O(N \times M)$&lt;/math-renderer&gt;으로 늘어납니다. 노드가 늘어날수록, 파일이 많아질수록 메타데이터 엔진에 걸리는 부하도 선형으로 커집니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd3-concurrent-warmup.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd3-concurrent-warmup.svg&quot; alt=&quot;10개 Pod가 서로를 모른 채 동시에 워밍업을 시작한 상황. 같은 블록을 오브젝트 스토리지에서 각자 처음부터 내려받아 같은 데이터가 10번 읽히고(실선), 블록 스캔도 노드마다 독립적으로 반복돼 메타데이터 엔진 조회는 O(N×M)으로 늘어난다(점선)&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 2 10개 Pod가 동시에 워밍업할 때의 중복 다운로드와 중복 스캔&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;세 번째는 사용성입니다. 워밍업은 워크로드보다 먼저 실행되어야 합니다. 그래서 현재는 노드 N대에서 워밍업하려면 사용자가 워밍업용 Job을 따로 작성하거나 워크로드마다 init 컨테이너를 끼워 넣어야 합니다. 어느 쪽이든 학습이나 서빙 자체와는 무관한 준비 작업이고, 실수하기도 쉽습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;세 문제를 정리하면 다음과 같습니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;문제&lt;/th&gt;
+        &lt;th&gt;증상&lt;/th&gt;
+        &lt;th&gt;영향&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;① 스토리지 대역폭&lt;/td&gt;
+        &lt;td&gt;같은 데이터를 N대가 각자 다운로드&lt;/td&gt;
+        &lt;td&gt;1,000GiB(100GiB × 10) 중복 전송, 실측 17분(피어당 오브젝트 스토리지 다운로드 1,000Mbps 제한)&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;② 메타데이터 엔진 부하&lt;/td&gt;
+        &lt;td&gt;같은 경로를 N대가 동시에 스캔해 블록 목록 생성&lt;/td&gt;
+        &lt;td&gt;
+        &lt;math-renderer class=&quot;js-inline-math&quot; style=&quot;display: inline-block&quot; data-run-id=&quot;16749eccaa20b120bcb0386be53e204c&quot;&gt;$O(N \times M)$&lt;/math-renderer&gt;, 노드 수와 파일 수에 비례해 증가&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;③ 사용성&lt;/td&gt;
+        &lt;td&gt;워밍업용 Job이나 init 컨테이너를 사용자가 직접 작성&lt;/td&gt;
+        &lt;td&gt;학습·서빙과 무관한 준비 작업, 실수하기 쉬움&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;①과 ②는 성능 문제이고, ③은 사용성 문제입니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;기존 도구 검토&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;스토리지 대역폭 문제를 P2P로 해결한다는 생각 자체는 새롭지 않습니다. 여러 노드에 같은 데이터를 빠르게 나눠 주는 문제는 인접 영역에서 이미 여러 번 해결됐습니다. &lt;a href=&quot;https://github.com/naver/p2pcp&quot; rel=&quot;nofollow&quot;&gt;naver/p2pcp&lt;/a&gt;는 같은 파일을 여러 노드에 P2P로 나눠 보내는 도구로 이미 검증되어 있고, &lt;a href=&quot;https://github.com/dragonflyoss/dragonfly&quot; rel=&quot;nofollow&quot;&gt;Dragonfly&lt;/a&gt; 같은 범용 P2P 배포 도구는 컨테이너 이미지나 대용량 파일을 여러 노드에 배포하는 데 흔히 쓰입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;그래서 처음에는 이런 기존 도구를 그대로 사용하는 방안부터 검토했습니다. 하지만 어느 도구도 문제 ①과 ②를 동시에 해결하지는 못했습니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;대안&lt;/th&gt;
+        &lt;th&gt;한계&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;p2pcp&lt;/td&gt;
+        &lt;td&gt;소스가 로컬 경로여야 해서 JuiceFS 마운트가 먼저 필요. 워밍업이 아닌 복사이기 때문에 캐시와 복사본이 이중으로 존재. 메타데이터 엔진 부하는 그대로&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;범용 P2P 배포 도구(Dragonfly 등)&lt;/td&gt;
+        &lt;td&gt;별개의 캐시 레이어이기 때문에 마운트의 로컬 디스크 캐시를 채우지 못하고 데이터가 이중으로 쌓임. 별도 클러스터 운영 필요. 메타데이터 엔진 부하는 그대로&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;기존 &lt;code class=&quot;notranslate&quot;&gt;juicefs warmup&lt;/code&gt;&lt;/td&gt;
+        &lt;td&gt;단일 클라이언트 전제. 피어 개념과 조율 기능 없음&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;p2pcp는 한 노드의 로컬 디스크에 있는 아티팩트를 여러 노드의 로컬 디스크로 나눠 주기 위해 설계됐습니다. 즉, 소스를 읽는 비용도 메타데이터를 조회하는 비용도 거의 들지 않는 환경을 전제로 합니다. 하지만 JuiceFS를 기반으로 실행하면 이 전제가 깨집니다. 소스 읽기는 대역폭 제한이 있는 오브젝트 스토리지 GET이 되고, 메타데이터 조회는 메타데이터 엔진(Redis, TiKV)에 부하를 주는 작업이 됩니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;결국 ①과 ②를 함께 해결하려면 P2P 로직을 JuiceFS의 캐시 레이어 안에 넣어야 했습니다. 그래서 p2pcp를 수정하기보다는 JuiceFS에 맞는 전용 도구를 새로 만들었습니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;JuiceFS의 캐시 레이어에서 P2P가 가능한 이유&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;JuiceFS의 블록에는 P2P 워밍업의 바탕이 되는 특성이 두 가지 있습니다. 첫째, 블록의 키는 오브젝트 스토리지의 오브젝트 키이면서 로컬 디스크 캐시의 파일 경로이기도 합니다. 둘째, 블록은 한 번 쓰이면 내용이 바뀌지 않습니다. 파일을 수정해도 새 블록이 만들어질 뿐, 기존 블록을 덮어쓰는 일은 없습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;따라서 &lt;strong&gt;키가 같은 블록은 어디서 받아 왔든 내용이 같습니다.&lt;/strong&gt; 그렇다면 다른 피어가 이미 캐시에 갖고 있는 블록을 그대로 넘겨받아도 됩니다. 넘겨받은 노드는 그 블록을 오브젝트 스토리지에서 받은 것과 똑같이 캐시에 저장하고, 마운트는 그것을 그대로 사용합니다. 블록 키가 오브젝트 스토리지의 키이자 캐시 경로이기도 하므로, 넘겨받은 블록은 별도 복사본이나 저장 공간 없이 캐시에 바로 쓸 수 있습니다. P2P 워밍업은 이 전제에서 출발합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd2-cache-layout.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd2-cache-layout.svg&quot; alt=&quot;파일 하나가 고정 크기 블록으로 쪼개져 오브젝트 스토리지에 저장되고, 두 노드가 각자 그 블록을 내려받아 로컬 캐시에 둔 모습. 오브젝트 키와 두 노드의 캐시 경로에 같은 블록 키가 그대로 쓰인다&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 3 오브젝트 키와 캐시 경로에 그대로 쓰이는 블록 키&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;설계는 p2pcp가 검증한 P2P 배포 방식을 참고했습니다. 다만 JuiceFS의 스토리지·캐시 구조에 맞게, 소스를 로컬 마운트가 아니라 오브젝트 스토리지로 두고 블록을 캐시 키 그대로 주고받도록 바꿨습니다. 이렇게 만든 것이 &lt;code class=&quot;notranslate&quot;&gt;juicefs&lt;/code&gt;의 새 명령인 &lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt;입니다. 이어지는 절에서는 성능 문제인 ①과 ②를 어떻게 해결했는지 설명하고 실측 결과를 확인한 뒤, 사용성 문제인 ③을 다룹니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;스토리지 대역폭 - 받은 블록을 즉시 공유&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;설계 원칙은 단순합니다. 여러 서비스와 나눠 쓰는 오브젝트 스토리지 대역폭은 아끼고, 노드 사이의 LAN은 최대한 활용합니다. 그래서 클러스터 전체를 통틀어 각 블록을 오브젝트 스토리지에서 되도록 한 번만 받고, 나머지 전송은 모두 피어 간 LAN으로 처리합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이 원칙은 블록 하나를 가져오는 순서에서부터 드러납니다.&lt;/p&gt;
+        &lt;ol dir=&quot;auto&quot;&gt;
+        &lt;li&gt;블록이 로컬 디스크 캐시에 원하는 크기 그대로 있으면 그것을 사용합니다.&lt;/li&gt;
+        &lt;li&gt;없으면 그 블록을 가진 피어에게서 받아 옵니다.&lt;/li&gt;
+        &lt;li&gt;그래도 없으면 오브젝트 스토리지에서 받아 옵니다.&lt;/li&gt;
+        &lt;/ol&gt;
+        &lt;p dir=&quot;auto&quot;&gt;어느 경로로 받았든 블록을 즉시 캐시에 저장하고, 다른 피어가 받아 갈 수 있게 공개합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd4-fetch-priority.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd4-fetch-priority.svg&quot; alt=&quot;블록 하나를 가져오는 우선순위를 나타낸 순서도. 1순위는 로컬 캐시로, 블록이 있으면 전송 없이 그대로 사용한다. 없으면 2순위로 블록을 가진 피어에게서 받고, 피어에게 없거나 받기에 실패하면 3순위로 대역폭 상한이 적용되는 오브젝트 스토리지에서 받는다. 받은 블록은 즉시 로컬 캐시에 저장하고 보유 목록에 등록해 다른 피어에게 공개한다&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 4 블록 하나를 가져오는 우선순위&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;하지만 워밍업 대상 경로를 스캔해 얻은 블록 목록을 그대로 큐로 쓰면 어느 피어에서나 순서가 같습니다. 그러면 모든 피어가 같은 블록을 오브젝트 스토리지에 동시에 요청하게 되고, 그 블록을 먼저 가진 피어가 없으므로 피어 간 전달은 일어나지 않습니다. 따라서 이 설계의 핵심은 &lt;strong&gt;피어마다 큐 순서를 다르게 만들어 서로 다른 블록부터 받게 하는 것&lt;/strong&gt;입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;큐 순서를 다르게 만드는 방법은 두 가지 조건을 만족해야 합니다. 오브젝트 스토리지 전송을 줄여야 하고, 피어가 중단되거나 뒤늦게 합류해도 워밍업이 멈추지 않아야 합니다. 이 조건에 비추어 세 가지 방식을 검토했습니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;방식&lt;/th&gt;
+        &lt;th&gt;특징&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;정적 분할(static partitioning)&lt;/td&gt;
+        &lt;td&gt;고정된 전체 피어 목록 필요. 담당 피어가 중단되면 그 블록은 아무도 받지 않음. 피어가 뒤늦게 합류하면 재분할 필요&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;랜덤 셔플&lt;/td&gt;
+        &lt;td&gt;피어가 중단돼도 다른 피어가 이어받음. 다만 순서를 매번 새로 뽑으므로 재시작하면 직전과 다른 순서로 다시 섞임&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;&lt;strong&gt;랑데부 해싱(rendezvous hashing) 기반 정렬&lt;/strong&gt;(채택)&lt;/td&gt;
+        &lt;td&gt;모든 피어가 전체 블록을 큐에 담고 hash(내 주소 + 블록 키)로 정렬. 분산 정도는 랜덤 셔플과 통계적으로 같고, 같은 입력이면 항상 같은 순서&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;채택한 방식에는 장점이 두 가지 있습니다. 첫째, 모든 피어가 모든 블록을 큐에 갖고 있으므로 아무도 맡지 않는 고아 블록이 생기지 않습니다. 둘째, 정렬 키에 자신의 주소가 들어가므로 큐 앞쪽의 블록이 피어마다 달라져 같은 블록에 요청이 몰리는 일이 줄어듭니다. 그림 5는 같은 블록 6개를 피어 세 대가 각자 정렬한 예로, 맨 앞 블록이 피어마다 다릅니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd5-queue-order.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd5-queue-order.svg&quot; alt=&quot;같은 블록 6개를 피어 세 대가 각각 다른 순서로 정렬한 모습. 맨 앞 블록이 피어마다 달라 동시에 오브젝트 스토리지에서 받는 블록이 서로 다르고, 세 큐를 합치면 6개 블록이 모두 들어 있다&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 5 피어마다 다르게 정렬된 블록 큐&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;분산만 보면 랜덤 셔플도 같은 효과를 냅니다. 차이는 재시작할 때 드러납니다. 해시는 같은 입력에 항상 같은 순서를 만들므로, 재시작한 피어는 이전과 같은 큐를 다시 얻습니다. 이미 받아 둔 블록은 디스크에 남아 있어 로컬 디스크 캐시를 확인하는 단계에서 걸러집니다. 그래서 중단된 지점부터 이어서 진행할 수 있습니다. 랜덤 셔플은 재시작할 때마다 순서를 새로 만들기 때문에 같은 큐로 이어갈 수 없습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이처럼 랑데부 해싱 기반 정렬은 정적 분할의 고아 블록과 재분할 문제를 피하면서 랜덤 셔플의 분산 효과는 그대로 유지하고, 재시작에도 견디는 특성까지 얻습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;큐 순서가 피어마다 다르므로 피어들은 같은 시점에 서로 다른 블록을 오브젝트 스토리지에서 받아 오고, 받은 블록을 즉시 다른 피어에게 넘깁니다. 그래서 각 블록은 오브젝트 스토리지에서 대부분 한 번만 내려받고, 나머지 노드는 그 블록을 피어에게서 받습니다. 오브젝트 스토리지 중복 전송이 줄어드는 이유가 여기에 있습니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;메타데이터 엔진 - 한 노드만 스캔&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;앞서 확인한 조회량 &lt;math-renderer class=&quot;js-inline-math&quot; style=&quot;display: inline-block&quot; data-run-id=&quot;16749eccaa20b120bcb0386be53e204c&quot;&gt;$O(N \times M)$&lt;/math-renderer&gt;을 &lt;math-renderer class=&quot;js-inline-math&quot; style=&quot;display: inline-block&quot; data-run-id=&quot;16749eccaa20b120bcb0386be53e204c&quot;&gt;$O(M)$&lt;/math-renderer&gt;으로 줄이는 방법은 하나입니다. 한 노드만 스캔하고 그 결과를 나머지 노드에 나눠 주는 것입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;문제는 그 &apos;한 노드&apos;를 누가, 어떻게 정하느냐입니다. 보통은 etcd나 ZooKeeper 같은 코디네이션 서비스에 맡기지만, 이 설계에서는 새로운 컴포넌트를 추가하지 않는다는 제약을 처음부터 두었습니다. 워밍업 하나를 위해 별도 컴포넌트를 배포하고 운영하는 것은 부담스럽기 때문입니다. 다음 두 결정은 모두 이 제약에서 나왔습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;첫째, 리더는 선출하지 않고 계산합니다. 피어들은 서로를 찾아 나가다가 최소 인원 임계치(&lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt; 명령의 &lt;code class=&quot;notranslate&quot;&gt;--min-peers&lt;/code&gt;)에 이르면, 그때까지 찾은 주소를 정렬해 주소가 가장 작은 피어를 리더로 삼습니다. 각 피어는 &apos;나보다 작은 주소가 없으면 내가 리더&apos;라고 스스로 판단할 뿐 누구와도 메시지를 주고받지 않습니다. 모든 피어가 같은 입력에 같은 계산을 하므로 결과도 같습니다. 다만 입력이 같아지도록 임계치까지 기다린 뒤에 판단합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;둘째, 리더와 나머지 피어(팔로워) 사이의 전달 경로로 이미 있는 오브젝트 스토리지를 사용합니다. 리더는 스캔 결과인 블록 목록을 매니페스트 객체로 올리고, 팔로워는 그 객체가 나타날 때까지 폴링하다가 내려받습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd6-manifest-sharing.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd6-manifest-sharing.svg&quot; alt=&quot;세 피어가 서로를 찾고 기다린 뒤 한 명만 리더가 되고, 리더만 메타데이터 엔진에 경로를 물어 매니페스트를 오브젝트 스토리지에 올리면 나머지가 그것을 내려받아 확인하는 흐름&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 6 리더 결정과 매니페스트 공유 흐름&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;매니페스트는 리더가 만들지만 시스템이 지우지는 않습니다. 언제 지워도 안전한지를 어느 피어도 혼자서는 알 수 없기 때문입니다. 늦게 합류한 팔로워는 매니페스트를 받아 가야 하고, 재시작한 리더는 이미 올라간 매니페스트를 다시 사용합니다. 한편 같은 경로라도 그사이 파일이 바뀌었을 수 있습니다. 남은 매니페스트를 그대로 사용할지, 지우고 메타데이터 엔진에서 다시 스캔할지는 사용자만 판단할 수 있습니다. 그래서 오브젝트 스토리지에 남은 매니페스트를 정리하는 일(&lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt; 명령의 &lt;code class=&quot;notranslate&quot;&gt;--delete-manifest&lt;/code&gt;)은 사용자에게 맡겼습니다. Kubernetes에서는 볼륨이 삭제되면 매니페스트도 함께 지워집니다. 이 동작은 &lt;a href=&quot;#kubernetes-%EC%82%AC%EC%9A%A9%EC%84%B1---pvc-%EC%84%A4%EC%A0%95-%EB%AA%87-%EC%A4%84&quot;&gt;Kubernetes 사용성 - PVC 설정 몇 줄&lt;/a&gt; 절에서 설명합니다. 팔로워는 매니페스트를 내려받으면 그것이 자신이 스캔하려던 경로와 설정에서 나온 것인지 확인한 뒤 사용합니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;P2P 워밍업 실측 결과&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;P2P 워밍업이 실제로 트래픽과 시간을 줄였는지 두 시나리오로 측정했습니다. 첫 번째는 10개 노드가 한꺼번에 워밍업하는 경우(콜드 스타트)이고, 두 번째는 이미 워밍업이 끝난 클러스터에 11번째 노드가 새로 합류하는 경우(스케일아웃)입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;모든 측정은 문제 ①에서 설명한 조건대로 피어당 오브젝트 스토리지 다운로드를 1,000Mbps(125MB/s)로 제한한 상태에서 진행했습니다. 기준선인 &lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;도 같은 조건입니다. 노드의 NIC는 10Gbps(1,250MB/s)이므로 LAN 대역폭이 스토리지 대역폭보다 열 배 넓습니다. 이 절에 나오는 시간 단축 배수는 이 조건에서 나온 값입니다. 스토리지 대역폭에 상한을 두지 않거나 LAN 대역폭이 좁은 환경이라면 배수는 달라집니다. 측정 환경은 다음과 같습니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;항목&lt;/th&gt;
+        &lt;th&gt;값&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;데이터&lt;/td&gt;
+        &lt;td&gt;100GiB 단일 파일(16MiB 블록 6,400개)&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;노드&lt;/td&gt;
+        &lt;td&gt;10개(anti-affinity로 노드당 Pod 1개), NIC 10Gbps(1,250MB/s)&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;오브젝트 스토리지 다운로드 상한&lt;/td&gt;
+        &lt;td&gt;피어당 1,000Mbps(125MB/s ≈ 119MiB/s, JuiceFS &lt;a href=&quot;https://juicefs.com/docs/community/command_reference/#config-data-storage-options&quot; rel=&quot;nofollow&quot;&gt;&lt;code class=&quot;notranslate&quot;&gt;download-limit&lt;/code&gt;&lt;/a&gt; 1000), 피어 간 LAN은 상한 없음&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;동시 fetch worker 수(&lt;code class=&quot;notranslate&quot;&gt;--threads&lt;/code&gt;)&lt;/td&gt;
+        &lt;td&gt;50(기본값)&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;기준선은 P2P 없이 10개 Pod가 &lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;로 같은 100GiB를 동시에 내려받은 실측값입니다. 완료까지 17분(1,007초)이 걸렸고, 오브젝트 스토리지에서 읽은 총량은 1,000GiB였습니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot;&gt;콜드 스타트(10개 노드 동시 시작)&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;10개 노드가 오브젝트 스토리지에서 서로 다른 블록을 나눠 받으면서 동시에 LAN으로 재배포한 결과는 다음과 같습니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;지표&lt;/th&gt;
+        &lt;th&gt;값&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;평균 완료 시간&lt;/td&gt;
+        &lt;td&gt;3분 33초(4.7배 단축)&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;평균 처리량&lt;/td&gt;
+        &lt;td&gt;481MiB/s&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;P2P 비중&lt;/td&gt;
+        &lt;td&gt;블록 기준 85%(바이트 기준 노드당 피어 85.2GiB, 오브젝트 스토리지 14.8GiB)&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;클러스터 전체 오브젝트 스토리지 전송&lt;/td&gt;
+        &lt;td&gt;1,000GiB → 148GiB(85% 절감)&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fc1-cold-start.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fc1-cold-start.svg&quot; alt=&quot;콜드 스타트에서 10개 Pod가 오브젝트 스토리지에서 서로 다른 블록을 나눠 받아 LAN으로 재배포하는 흐름&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 7 콜드 스타트의 블록 전송 흐름&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;설계가 의도한 대로 동작했는지는 표의 수치로 확인할 수 있습니다. 각 피어는 오브젝트 스토리지에서 14.8GiB, 다른 피어에게서 85.2GiB를 받았습니다. 즉, 오브젝트 스토리지에서는 첫 번째 사본만 받고, 나머지는 빠른 LAN으로 받은 것입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;첫 번째 사본 14.8GiB를 평균 75MiB/s로 받는 데 걸리는 시간은 약 202초로, 실측 완료 시간인 3분 33초(213초)의 대부분을 차지합니다. 콜드 스타트의 완료 시간은 첫 사본을 오브젝트 스토리지에서 받는 시간으로 수렴했고, 피어 간 재배포는 그동안 함께 이루어졌습니다. 그러면서도 클러스터 전체가 오브젝트 스토리지에서 받은 양은 각자 받을 때의 15%에 그쳐, 공용 스토리지에 주는 부담 역시 그만큼 낮았습니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot;&gt;스케일아웃(워밍업이 끝난 클러스터에 11번째 노드 합류)&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이미 캐시를 가진 10개 노드가 새로 합류한 11번째 노드에 블록을 내준 결과는 다음과 같습니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;지표&lt;/th&gt;
+        &lt;th&gt;값&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;완료 시간&lt;/td&gt;
+        &lt;td&gt;1분 42초&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;처리량&lt;/td&gt;
+        &lt;td&gt;1,001MiB/s&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;P2P 비중&lt;/td&gt;
+        &lt;td&gt;블록 99.0%&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;오브젝트 스토리지 전송&lt;/td&gt;
+        &lt;td&gt;992MiB(1% 미만)&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fc2-scale-out.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fc2-scale-out.svg&quot; alt=&quot;스케일아웃에서 이미 캐시를 가진 10개 Pod가 새로 합류한 11번째 Pod에 블록을 내주는 흐름&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 8 스케일아웃의 블록 전송 흐름&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;한 번 워밍업된 클러스터에서 신규 노드는 사실상 LAN만으로 동작합니다. GPU 노드를 증설하거나 장애가 발생한 노드를 복구할 때 노드 한 대가 합류한다면 워밍업은 약 2분 만에 끝납니다. 그동안 오브젝트 스토리지에 걸리는 추가 부하는 전체 트래픽의 1% 수준입니다. 이 1%는 신규 노드가 구동 직후 피어들이 가진 블록을 파악하지 못해 오브젝트 스토리지로 보낸 요청입니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot;&gt;시나리오별 완료 시간과 트래픽 비중&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;기준선과 두 시나리오의 완료 시간을 나란히 놓고 보면 변화가 분명합니다. P2P 없이 &lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;로 17분 걸리던 워밍업이 콜드 스타트에서는 3분 33초로, 이미 워밍업된 클러스터에 노드가 합류하는 경우에는 1분 42초로 줄었습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fc3-elapsed.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fc3-elapsed.svg&quot; alt=&quot;세 시나리오의 완료 시간을 비교한 가로 막대 그래프. 기준선(P2P 없이 cp 실측)은 1,007초(17분), 콜드 스타트는 213초(3분 33초), 스케일아웃은 102초(1분 42초)이다&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 9 시나리오별 완료 시간&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;시간이 줄어든 것은 오브젝트 스토리지에서 받아 오는 양이 줄었기 때문입니다. P2P가 없으면 모든 블록을 오브젝트 스토리지에서 받아야 하지만, 콜드 스타트에서는 바이트 기준 15%, 스케일아웃에서는 1% 미만만 오브젝트 스토리지에서 받고 나머지는 피어에게서 받습니다. 오브젝트 스토리지로 보내는 요청 자체가 그만큼 줄어듭니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fc4-traffic-mix.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fc4-traffic-mix.svg&quot; alt=&quot;블록을 받은 경로의 비중을 바이트 기준으로 비교한 누적 막대 그래프. 콜드 스타트는 오브젝트 스토리지 15%, 피어 85%이고, 스케일아웃은 오브젝트 스토리지 1% 미만, 피어 99%이다&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 10 시나리오별 오브젝트 스토리지와 피어의 트래픽 비중&lt;/span&gt;&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot;&gt;&lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;, p2pcp와의 비교&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;같은 환경에서 p2pcp도 실측해 &lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;, &lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt;과 비교했습니다. 기존 도구를 쓰지 않고 전용 도구를 새로 만들기로 한 판단이 타당했는지 수치로 확인하기 위해서입니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;지표&lt;/th&gt;
+        &lt;th&gt;&lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;(기준)&lt;/th&gt;
+        &lt;th&gt;p2pcp&lt;/th&gt;
+        &lt;th&gt;&lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt; 콜드 스타트&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;오브젝트 스토리지 총 읽기&lt;/td&gt;
+        &lt;td&gt;1,000GiB&lt;/td&gt;
+        &lt;td&gt;211GiB(−79%)&lt;/td&gt;
+        &lt;td&gt;148GiB(−85%)&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;평균 완료 시간&lt;/td&gt;
+        &lt;td&gt;1,007초(17분)&lt;/td&gt;
+        &lt;td&gt;605초(10분 5초)&lt;/td&gt;
+        &lt;td&gt;213초(3분 33초)&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;&lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt; 대비 단축&lt;/td&gt;
+        &lt;td&gt;기준&lt;/td&gt;
+        &lt;td&gt;1.7배&lt;/td&gt;
+        &lt;td&gt;4.7배&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;메타데이터 엔진 부하(블록 목록 조회)&lt;/td&gt;
+        &lt;td&gt;16,071회&lt;/td&gt;
+        &lt;td&gt;9,654회&lt;/td&gt;
+        &lt;td&gt;1,600회&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fc5-tool-comparison.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fc5-tool-comparison.svg&quot; alt=&quot;cp, p2pcp, p2p-warmup 세 방식의 데이터 흐름과 각각의 오브젝트 스토리지 읽기·완료 시간·메타데이터 엔진 부하를 나란히 비교한 그림&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 11 &lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;, p2pcp, &lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt;의 데이터 흐름과 지표 비교&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;p2pcp는 오브젝트 스토리지 읽기를 79% 줄였습니다. 블록 목록을 얻기 위한 조회도 줄었지만 원본에서 조각을 읽을 때마다 파일을 다시 열면서 조회가 추가로 생기므로, 메타데이터 엔진이 조회를 처리한 시간은 &lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;와 같은 수준이었습니다. &lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt;은 오브젝트 스토리지 읽기를 85% 줄이면서, 한 노드만 스캔하므로 메타데이터 엔진 조회도 &lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;의 10분의 1로 낮췄습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이 표의 p2pcp 수치는 p2pcp 2.1.0에서 피어당 동시 전송 8, 원본 동시 읽기 1로 설정해 측정한 값입니다. 2026년 11월 현재 p2pcp도 원본 서버의 부담과 전체 완료 시간을 줄이기 위한 개선을 진행하고 있어, 이후 버전에서는 수치가 달라질 수 있습니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;Kubernetes 사용성 - PVC 설정 몇 줄&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;문제 ①과 ②를 아무리 잘 해결해도, 이를 Kubernetes에서 사용하려면 사용자가 할 일이 많았습니다. StatefulSet과 headless Service를 직접 작성해야 했고, 캐시 디렉터리를 호스트 경로로 잡아 모든 노드에서 같은 경로가 보이게 만들어야 했습니다. 그리고 이 모두를 실제 학습·서빙 워크로드와는 별도로 배포하고 운영해야 했습니다. 손이 많이 갈 뿐 아니라, 설정이 여러 리소스에 흩어져 있어 어느 하나만 어긋나도 워밍업이 동작하지 않았습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;목표는 단순하게 정했습니다. PVC(PersistentVolumeClaim)에 설정 몇 가지를 작성하는 것만으로 워밍업이 적용되게 하는 것입니다. PVC는 Kubernetes에서 볼륨을 사용하는 표준적인 방식이자 JuiceFS를 사용하는 일반적인 방식이기 때문입니다. 사용자는 이미 JuiceFS CSI(Container Storage Interface) 드라이버가 만들어 주는 PVC로 볼륨을 마운트하고 있으므로, 새로운 리소스를 배울 필요 없이 익숙한 객체에 설정 몇 줄만 추가하면 됩니다. 실제 PVC는 다음과 같습니다.&lt;/p&gt;
+        &lt;div class=&quot;highlight highlight-source-yaml&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;&lt;span class=&quot;pl-ent&quot;&gt;apiVersion&lt;/span&gt;: &lt;span class=&quot;pl-c1&quot;&gt;v1&lt;/span&gt;
+        &lt;span class=&quot;pl-ent&quot;&gt;kind&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;PersistentVolumeClaim&lt;/span&gt;
+        &lt;span class=&quot;pl-ent&quot;&gt;metadata&lt;/span&gt;:
+        &lt;span class=&quot;pl-ent&quot;&gt;name&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;training-data&lt;/span&gt;
+        &lt;span class=&quot;pl-ent&quot;&gt;labels&lt;/span&gt;:
+        &lt;span class=&quot;pl-ent&quot;&gt;p2p-warmup.juicefs.com/enabled&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;true&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;&lt;/span&gt;                &lt;span class=&quot;pl-c&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;#&lt;/span&gt; 옵트인&lt;/span&gt;
+        &lt;span class=&quot;pl-ent&quot;&gt;annotations&lt;/span&gt;:
+        &lt;span class=&quot;pl-ent&quot;&gt;p2p-warmup.juicefs.com/paths&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;models,datasets&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;&lt;/span&gt;        &lt;span class=&quot;pl-c&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;#&lt;/span&gt; 필수: 워밍업할 sub-path&lt;/span&gt;
+        &lt;span class=&quot;pl-ent&quot;&gt;p2p-warmup.juicefs.com/min-peers&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;8&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;&lt;/span&gt;                  &lt;span class=&quot;pl-c&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;#&lt;/span&gt; 필수: 최소 인원 임계치(--min-peers)&lt;/span&gt;
+        &lt;span class=&quot;pl-ent&quot;&gt;p2p-warmup.juicefs.com/manifest-name&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;training-data-warmup&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;&lt;/span&gt;  &lt;span class=&quot;pl-c&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;#&lt;/span&gt; 선택&lt;/span&gt;
+        &lt;span class=&quot;pl-ent&quot;&gt;p2p-warmup.juicefs.com/download-limit&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;800&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;&lt;/span&gt;           &lt;span class=&quot;pl-c&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;#&lt;/span&gt; 선택, 피어당 Mbps(800 = 100MB/s)&lt;/span&gt;
+        &lt;span class=&quot;pl-ent&quot;&gt;spec&lt;/span&gt;:
+        &lt;span class=&quot;pl-ent&quot;&gt;accessModes&lt;/span&gt;:
+        - &lt;span class=&quot;pl-s&quot;&gt;ReadOnlyMany&lt;/span&gt;
+        &lt;span class=&quot;pl-ent&quot;&gt;resources&lt;/span&gt;:
+        &lt;span class=&quot;pl-ent&quot;&gt;requests&lt;/span&gt;:
+        &lt;span class=&quot;pl-ent&quot;&gt;storage&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;10Pi&lt;/span&gt;
+        &lt;span class=&quot;pl-ent&quot;&gt;storageClassName&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;juicefs-sc&lt;/span&gt;&lt;/pre&gt;&lt;/div&gt;
+        &lt;p dir=&quot;auto&quot;&gt;워밍업은 &lt;code class=&quot;notranslate&quot;&gt;p2p-warmup.juicefs.com/enabled: &quot;true&quot;&lt;/code&gt; 레이블로 활성화하고, 나머지는 애너테이션으로 설정합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;code class=&quot;notranslate&quot;&gt;paths&lt;/code&gt;는 볼륨에서 워밍업할 대상 경로입니다. PV(PersistentVolume)의 sub-path를 기준으로 한 상대 경로, 즉 애플리케이션이 실제로 보는 경로로 적습니다. &lt;code class=&quot;notranslate&quot;&gt;min-peers&lt;/code&gt;는 &lt;a href=&quot;#%EB%A9%94%ED%83%80%EB%8D%B0%EC%9D%B4%ED%84%B0-%EC%97%94%EC%A7%84---%ED%95%9C-%EB%85%B8%EB%93%9C%EB%A7%8C-%EC%8A%A4%EC%BA%94&quot;&gt;메타데이터 엔진 - 한 노드만 스캔&lt;/a&gt; 절에서 설명한 최소 인원 임계치입니다. &lt;code class=&quot;notranslate&quot;&gt;manifest-name&lt;/code&gt;과 &lt;code class=&quot;notranslate&quot;&gt;download-limit&lt;/code&gt;은 생략할 수 있습니다. &lt;code class=&quot;notranslate&quot;&gt;manifest-name&lt;/code&gt;을 생략하면 워밍업 대상 경로와 설정을 해시해 만든 기본 이름을 사용하고, &lt;code class=&quot;notranslate&quot;&gt;download-limit&lt;/code&gt;을 생략하면 다운로드를 제한하지 않습니다. 캐시 경로나 이미지처럼 여기 적지 않은 설정은 마운트 Pod의 것을 그대로 물려받습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이 레이블 하나만 있으면 앞서 사용자가 직접 맞춰야 했던 일을 CSI 드라이버가 대신 수행합니다. CSI 드라이버는 JuiceFS 클라이언트가 실제로 동작하는 &apos;마운트 Pod&apos;를 중심으로 다음 네 가지 일을 합니다.&lt;/p&gt;
+        &lt;ul dir=&quot;auto&quot;&gt;
+        &lt;li&gt;&lt;strong&gt;피어 찾기용 headless Service 생성&lt;/strong&gt;: 볼륨마다 하나씩 만듭니다. 마운트 Pod에 이미 있는 레이블로 Pod를 선택하므로 사용자가 레이블을 따로 붙일 필요가 없습니다. 아직 Ready가 아닌, 워밍업 중인 피어도 찾을 수 있게 합니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;워밍업 컨테이너 주입&lt;/strong&gt;: 마운트 Pod에 워밍업 사이드카를 넣습니다. 이 컨테이너의 역할은 아래에서 설명합니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;캐시 공유&lt;/strong&gt;: 주입한 컨테이너가 마운트 Pod의 캐시 볼륨과 설정을 그대로 씁니다. 그래서 워밍업이 채운 블록이 마운트가 읽는 바로 그 캐시에 들어갑니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;PVC 삭제 시 정리&lt;/strong&gt;: 사용자가 PVC를 지우면 Service와 매니페스트도 함께 지웁니다.&lt;/li&gt;
+        &lt;/ul&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd7-mount-pod-p2p.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd7-mount-pod-p2p.svg&quot; alt=&quot;왼쪽은 컨트롤 플레인: 레이블 붙은 PVC가 생성되면 CSI 드라이버가 headless Service를 만들고 노드마다 마운트 Pod에 spec을 주입하며, PVC가 삭제되면 Service 삭제와 정리 Job이 뒤따른다. 오른쪽은 데이터 흐름: 각 마운트 Pod의 워밍업 사이드카가 오브젝트 스토리지에서 서로 다른 블록을 받아 피어 간에 교환하고, 마운트 컨테이너와 같은 캐시를 공유한다&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 12 CSI 드라이버의 동작(왼쪽)과 마운트 Pod 사이의 데이터 흐름(오른쪽)&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;가장 중요한 설계 결정은 워밍업을 마운트 Pod의 사이드카 컨테이너 하나로 넣는 방식입니다. &apos;워밍업 사이드카&apos;는 마운트 컨테이너보다 먼저 시작해, 이 노드의 캐시를 채우는 데 필요한 블록을 피어와 오브젝트 스토리지에서 받아 옵니다. Kubernetes는 사이드카가 startup probe를 통과해야 다음 컨테이너를 시작합니다. 이 점을 이용해, 워밍업이 끝나기 전에는 마운트 컨테이너가 시작되지 않도록, 워밍업 사이드카는 워밍업이 끝나야 startup probe를 통과하게 했습니다. 그 결과 마운트는 항상 이미 채워진 캐시를 사용합니다. 워밍업이 끝난 뒤에도 사이드카는 종료하지 않고, Pod가 실행되는 동안 늦게 합류한 피어에게 계속 블록을 제공합니다. 이 방식에서는 마운트 컨테이너가 시작되는 시점과 캐시가 실제로 채워진 시점이 항상 일치하므로, 애플리케이션이 비어 있는 캐시를 만나는 경우가 구조적으로 사라집니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd8-pod-lifecycle.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd8-pod-lifecycle.svg&quot; alt=&quot;워밍업 사이드카가 블록을 받는 동안 마운트가 대기하다가, 워밍업이 끝나면 마운트가 시작되고, 늦게 합류한 피어가 사이드카에서 블록을 받아 가는 타임라인&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 13 마운트 Pod 안 컨테이너의 실행 순서&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;①과 ②가 오브젝트 스토리지와 메타데이터 엔진의 부하를 줄이는 문제였다면, ③은 그 개선을 사용자가 실제로 쓸 수 있게 하는 문제였습니다. 좋은 도구라도 사용법이 복잡하면 쓰이지 않습니다. 사용법이 PVC에 설정 몇 줄을 적는 정도로 줄어들고 나서야, 세 문제가 모두 해결됐다고 할 수 있습니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;현재 구현의 한계&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이 구현에는 다음과 같은 한계가 남아 있습니다.&lt;/p&gt;
+        &lt;ul dir=&quot;auto&quot;&gt;
+        &lt;li&gt;&lt;strong&gt;데이터 무결성 검증&lt;/strong&gt;: 현재는 받은 블록의 크기만 확인하고, 체크섬 검증은 하지 않습니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;데이터 변경 반영&lt;/strong&gt;: 워밍업 대상 블록 목록은 시작할 때 한 번 스캔한 결과입니다. 그래서 장기 운영 중 새 파일이 추가돼도 매니페스트를 다시 만들기 전까지 반영되지 않습니다. 이 설계는 모델 가중치나 학습 데이터처럼 한 번 올려 두고 읽기만 하는 읽기 전용 마운트에 최적화되어 있습니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;피어 간 전송 보호&lt;/strong&gt;: 피어 사이의 블록 전송에는 인증과 암호화가 없으므로, 신뢰할 수 있는 네트워크 안에서 사용해야 합니다.&lt;/li&gt;
+        &lt;/ul&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;업스트림 기여&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이 작업은 JuiceFS 업스트림에 &lt;a href=&quot;https://github.com/juicedata/juicefs/issues/7004&quot; rel=&quot;nofollow&quot;&gt;issue #7004&lt;/a&gt;와 &lt;a href=&quot;https://github.com/juicedata/juicefs/pull/7003&quot; rel=&quot;nofollow&quot;&gt;PR #7003&lt;/a&gt;으로 제안해 뒀으며, 2026년 11월 현재 아직 머지되지 않았습니다. 제안에 포함된 것은 &lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt; 엔진뿐입니다. &lt;a href=&quot;#kubernetes-%EC%82%AC%EC%9A%A9%EC%84%B1---pvc-%EC%84%A4%EC%A0%95-%EB%AA%87-%EC%A4%84&quot;&gt;Kubernetes 사용성 - PVC 설정 몇 줄&lt;/a&gt; 절에서 다룬 PVC 레이블 연동은 커뮤니티 &lt;code class=&quot;notranslate&quot;&gt;juicefs-csi-driver&lt;/code&gt;가 아니라 사내에서 확장한 CSI 드라이버에만 구현돼 있습니다. 엔진이 업스트림에 반영되면 CSI 드라이버에도 기여할 예정입니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;마치며&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;P2P 워밍업은 여러 GPU 노드가 같은 데이터셋을 동시에 워밍업할 때, 오브젝트 스토리지에서 한 번 받은 블록을 노드끼리 나눠 쓰게 합니다. 오브젝트 스토리지로 가는 요청과 대역폭 사용을 줄이자 워밍업을 기다리는 시간이 줄었고, 전송량에 따라 과금되는 환경이라면 비용도 그만큼 줄어듭니다. 학습 데이터나 모델 가중치를 여러 GPU 노드가 동시에 읽는 학습·서빙 환경을 운영하며 비슷한 고민을 하는 분들께 이 글이 도움이 되면 좋겠습니다.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;
+      </content:encoded>
+    </item>
     <item>
       <title>FE News 26년 12월 소식을 전해드립니다.</title>
       <link>https://d2.naver.com/news/4996935</link>
       <guid>https://d2.naver.com/news/4996935</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -130,7 +456,7 @@
       <title>Jetpack Compose 기반 커스텀 3D 캐러셀 개발기</title>
       <link>https://d2.naver.com/helloworld/7426315</link>
       <guid>https://d2.naver.com/helloworld/7426315</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;Jetpack Compose(안드로이드의 선언형 UI 툴킷)로 가로로 넘기는 목록을 만들 때는 대부분 &lt;code class=&quot;notranslate&quot;&gt;LazyRow&lt;/code&gt;부터 떠올리실 겁니다. 그런데 최근 저희 팀에서 만든 화면 중에는 아무리 고민해도 &lt;code class=&quot;notranslate&quot;&gt;LazyRow&lt;/code&gt;로는 만들 수 없는 UI가 있었습니다. 이 글에서는 그 UI를 커스텀 3D 캐러셀로 직접 만든 경험을 소개하고, 그 과정에서 만난 다음 세 가지 이슈를 어떻게 풀었는지 정리합니다.&lt;/p&gt;
         &lt;ol dir=&quot;auto&quot;&gt;
@@ -731,7 +1057,7 @@
       <title>운영자의 시간을 아끼는 AI 에이전트 2부 - MCP 부터 Agent 설계까지</title>
       <link>https://d2.naver.com/helloworld/5073599</link>
       <guid>https://d2.naver.com/helloworld/5073599</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -834,7 +1160,7 @@
       <title>운영자의 시간을 아끼는 AI 에이전트 1부 - RCA·Q&amp;A 운영 지식그래프</title>
       <link>https://d2.naver.com/helloworld/6934862</link>
       <guid>https://d2.naver.com/helloworld/6934862</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -933,7 +1259,7 @@
       <title>AI가 만든 결과를 그대로 믿고 계신가요?</title>
       <link>https://d2.naver.com/helloworld/5512498</link>
       <guid>https://d2.naver.com/helloworld/5512498</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1034,7 +1360,7 @@
       <title>OmniEvaluator: AI 모델과 에이전트를 위한 통합 평가 프레임워크</title>
       <link>https://d2.naver.com/helloworld/4331341</link>
       <guid>https://d2.naver.com/helloworld/4331341</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1133,7 +1459,7 @@
       <title>AI 신입사원을 뉴스 데이터 시니어로 키우는 레포, news-data</title>
       <link>https://d2.naver.com/helloworld/3284900</link>
       <guid>https://d2.naver.com/helloworld/3284900</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1233,7 +1559,7 @@
       <title>새벽 3시 54분, Agent가 먼저 분석하고 처리했습니다</title>
       <link>https://d2.naver.com/helloworld/1126768</link>
       <guid>https://d2.naver.com/helloworld/1126768</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1341,7 +1667,7 @@
       <title>뇌를 닮은 세컨드 브레인: 토큰 낭비 없는 RAG</title>
       <link>https://d2.naver.com/helloworld/5087915</link>
       <guid>https://d2.naver.com/helloworld/5087915</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1450,7 +1776,7 @@
       <title>GPU 노드 검증 자동화: 상시 점검부터 부하 검증까지</title>
       <link>https://d2.naver.com/helloworld/7131556</link>
       <guid>https://d2.naver.com/helloworld/7131556</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1554,7 +1880,7 @@
       <title>Spark 배치 파이프라인 Distributed Tracing 도입</title>
       <link>https://d2.naver.com/helloworld/2526679</link>
       <guid>https://d2.naver.com/helloworld/2526679</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1647,7 +1973,7 @@
       <title>온톨로지, 구축에서 활용까지. 질문이 답을 설계한다.</title>
       <link>https://d2.naver.com/helloworld/5037527</link>
       <guid>https://d2.naver.com/helloworld/5037527</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1771,7 +2097,7 @@
       <title>Devops Agent 리포트 오이데~ 평가 야호~</title>
       <link>https://d2.naver.com/helloworld/0118355</link>
       <guid>https://d2.naver.com/helloworld/0118355</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1864,7 +2190,7 @@
       <title>부족한 건 모델이 아니라 팀 문서였다: 팀 공유 지식층 Third Brain 구축기</title>
       <link>https://d2.naver.com/helloworld/2622882</link>
       <guid>https://d2.naver.com/helloworld/2622882</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1958,7 +2284,7 @@
       <title>Jetpack Compose 기반 커스텀 3D 캐러셀 개발기</title>
       <link>https://d2.naver.com/helloworld/2957037</link>
       <guid>https://d2.naver.com/helloworld/2957037</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2057,7 +2383,7 @@
       <title>컨테이너처럼 쓰고, VM처럼 격리하기 4편 - IB 네트워크와 로컬 NVMe, vCPU 배치, 베어메탈 대비 성능</title>
       <link>https://d2.naver.com/helloworld/5896967</link>
       <guid>https://d2.naver.com/helloworld/5896967</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;3편에서는 Fabric Manager가 NVLink로 묶어 주는 GPU 조합인 fabric partition(이하 &apos;파티션&apos;)을 DRA(동적 리소스 할당)로 할당하고 VM에 연결했습니다. 학습 작업을 실행하려면 GPU뿐 아니라 다른 서버와 IB(InfiniBand)로 통신할 NIC(network interface card), 모델과 데이터를 읽고 쓸 로컬 스토리지도 필요합니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;이 연재는 다음과 같이 구성됩니다.&lt;/p&gt;
@@ -2476,7 +2802,7 @@
       <title>컨테이너처럼 쓰고, VM처럼 격리하기 3편 - Fabric Manager 파티션과 DRA를 이용한 GPU 할당</title>
       <link>https://d2.naver.com/helloworld/6180316</link>
       <guid>https://d2.naver.com/helloworld/6180316</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;2편에서는 GPU를 vfio-pci에 바인딩해 VM에 연결하는 구조와 GPU 8장 VM의 부팅·메모리 구성을 살펴봤습니다. 이번 3편에서는 그 VM에 연결할 GPU를 어떻게 고르는지 다룹니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;이 연재는 다음과 같이 구성됩니다.&lt;/p&gt;
@@ -2816,7 +3142,7 @@
       <title>컨테이너처럼 쓰고, VM처럼 격리하기 2편 - GPU 패스스루 계층과 GPU 8장 VM의 부팅·메모리 구성</title>
       <link>https://d2.naver.com/helloworld/1376800</link>
       <guid>https://d2.naver.com/helloworld/1376800</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;1편에서는 Kata Containers(이하 &apos;kata&apos;)가 Pod마다 VM을 만들고 그 안에서 컨테이너를 실행하는 구조를 살펴봤습니다. 2편에서는 이 VM에 GPU를 연결합니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;이 연재는 다음과 같이 구성됩니다.&lt;/p&gt;
@@ -3037,7 +3363,7 @@
       <title>컨테이너처럼 쓰고, VM처럼 격리하기 1편 - 컨테이너와 VM의 차이, Kata Containers의 Pod 실행 구조</title>
       <link>https://d2.naver.com/helloworld/8055238</link>
       <guid>https://d2.naver.com/helloworld/8055238</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
+      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;GPU 서버 한 대를 여러 사용자가 함께 쓴다면 사용자의 작업을 어디까지 격리해야 할까요? 적어도 한 사용자의 컨테이너 탈출이 같은 서버에 있는 다른 사용자의 작업이나 GPU 접근으로 이어져서는 안 됩니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;Kubernetes 위에서 NVIDIA GPU 환경을 격리하면서 겪은 문제와 해결 방법을 네 편으로 나누어 정리했습니다.&lt;/p&gt;
@@ -3327,127 +3653,6 @@
         &lt;li&gt;&lt;a href=&quot;https://github.com/opencontainers/runc/security/advisories/GHSA-qw9x-cqr3-wc7r&quot; rel=&quot;nofollow&quot;&gt;CVE-2025-52565&lt;/a&gt;&lt;/li&gt;
         &lt;li&gt;&lt;a href=&quot;https://github.com/opencontainers/runc/security/advisories/GHSA-cgrx-mc8f-2prm&quot; rel=&quot;nofollow&quot;&gt;CVE-2025-52881&lt;/a&gt;&lt;/li&gt;
         &lt;/ul&gt;&lt;/body&gt;&lt;/html&gt;
-      </content:encoded>
-    </item>
-    <item>
-      <title>노트북을 닫아도 개발은 계속된다: 자율 그래프 주도 개발</title>
-      <link>https://d2.naver.com/helloworld/5976687</link>
-      <guid>https://d2.naver.com/helloworld/5976687</guid>
-      <pubDate>Wed, 02 Dec 2026 12:51:21 GMT</pubDate>
-      <content:encoded>
-        &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
-        &lt;!-- SE_DOC_HEADER_START --&gt;
-        
-        &lt;!-- SE_DOC_HEADER_END --&gt;
-        &lt;div class=&quot;se-main-container&quot;&gt;
-        &lt;div class=&quot;se-component se-text se-l-default&quot; id=&quot;SE-05d5c5dc-f390-4d0b-8385-b6a5990ffb1d&quot;&gt;
-        &lt;div class=&quot;se-component-content&quot;&gt;
-        &lt;div class=&quot;se-section se-section-text se-l-default&quot;&gt;
-        &lt;div class=&quot;se-module se-module-text&quot;&gt;
-        &lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-47914dd3-bd2d-415f-ab8d-282436e5c94c&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare   &quot; id=&quot;SE-98e4b562-893f-4294-a245-ccf6d3def810&quot;&gt;&lt;b&gt;네이버 사내 기술 교류 행사인 NAVER Engineering Day 10th 에서 발표되었던 세션을 공개합니다.&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;!-- } SE-TEXT --&gt;&lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-a6b7ee14-c306-48a9-8245-c162d85001c1&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare   &quot; id=&quot;SE-51ca9cf2-f08b-43d7-bfdd-f71c6de9a6fe&quot;&gt;&lt;b&gt;​&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;!-- } SE-TEXT --&gt;
-        &lt;/div&gt;
-        &lt;/div&gt;
-        &lt;/div&gt;
-        &lt;script type=&quot;text/data&quot; class=&quot;__se_module_data&quot; data-module-v2=&apos;{&quot;type&quot;: &quot;v2_text&quot;, &quot;id&quot;: &quot;SE-05d5c5dc-f390-4d0b-8385-b6a5990ffb1d&quot;, &quot;data&quot;: {&quot;ctype&quot;: &quot;text&quot;  }}&apos;&gt;&lt;/script&gt;
-        &lt;/div&gt;                &lt;div class=&quot;se-component se-oembed se-l-default&quot; id=&quot;SE-36827c26-943d-49d0-8d1b-ac1768aa55fa&quot;&gt;
-        &lt;div class=&quot;se-component-content se-component-content-fit&quot;&gt;
-        &lt;div class=&quot;se-section se-section-oembed se-section-align- se-l-default&quot;&gt;
-        &lt;div class=&quot;se-module se-module-oembed se-is-progress&quot; style=&quot;padding-top: 64.67941507311586%;&quot;&gt;&lt;/div&gt;
-        &lt;/div&gt;
-        &lt;/div&gt;
-        &lt;script type=&quot;text/data&quot; class=&quot;__se_module_data&quot; data-module=&apos;{&quot;type&quot;:&quot;v2_oembed&quot;, &quot;id&quot; :&amp;quot;SE-36827c26-943d-49d0-8d1b-ac1768aa55fa&amp;quot;, &quot;data&quot; : { &quot;html&quot;: &amp;quot;&amp;lt;iframe src&amp;#x3D;\&amp;quot;https://clip-viewer.naver.com/oembed/?mediaId&amp;#x3D;76CFB711206BBFAAA7AF693FC12A4E395EB3&amp;amp;mediaType&amp;#x3D;LONG_FORM&amp;amp;serviceType&amp;#x3D;CLIP\&amp;quot; title&amp;#x3D;\&amp;quot;NAVER Clip\&amp;quot; style&amp;#x3D;\&amp;quot;width:100%\&amp;quot; height&amp;#x3D;\&amp;quot;575\&amp;quot; frameborder&amp;#x3D;\&amp;quot;0\&amp;quot; scrolling&amp;#x3D;\&amp;quot;no\&amp;quot; allow&amp;#x3D;\&amp;quot;web-share\&amp;quot;&amp;gt;&amp;lt;/iframe&amp;gt;&amp;quot;, &quot;originalWidth&quot; : &quot;889&quot;, &quot;originalHeight&quot; : &quot;575&quot;, &quot;contentMode&quot; : &amp;quot;fit&amp;quot;, &quot;description&quot;: &amp;quot;NAVER D2 | 노트북을 닫아도 개발은 계속된다: 자율 그래프 주도 개발 (네이버 사내 기술 교류 행사인 NAVER Engineering Day 10th 에서 발표되었던 세션을 공개합니다.) [발...&amp;quot;, &quot;inputUrl&quot;: &amp;quot;https://m.naver.com/shorts/?seedMediaId&amp;#x3D;76CFB711206BBFAAA7AF693FC12A4E395EB3&amp;amp;serviceType&amp;#x3D;CLIP&amp;quot;, &quot;thumbnailUrl&quot; : &amp;quot;https://clip-service-phinf.pstatic.net/MjAyNjExMTZfNTAg/MDAxNzk0ODE5MDExNzY0.dOIP1dk82OBLjQAQ5Wf4pXEoMekQc1jrT3v2RVu8gVAg.nmiy_NZsuE3dtT13XOYLJnTBMEvg276FxElzA-L7Ujkg.PNG/image.png&amp;quot;, &quot;thumbnailHeight&quot; : &quot;116&quot;, &quot;thumbnailWidth&quot; : &quot;180&quot;, &quot;title&quot;: &amp;quot;노트북을 닫아도 개발은 계속된다: 자율 그래프 주도 개발\n\n(네이버 사내 기술 교류 행사인 NAVER Engineering Day 10th 에서 발표되었던 세션을 공개합니다.)\n\n[발표 내용]\n&amp;#x27;자율 그래프 주도 개발(Autonomous Graph-Driven Development)&amp;#x27;에서는 사람의 직접적인 지시 없이 그래프가 프로젝트 진행을 주도합니다. 스펙 문서와 코드는 AI Agent 루프가 작성하고, 결정론적 코드가 이를 기계적으로 검사하며, 결함은 피드백 루프를 통해 자동으로 바로잡습니다. 사람이 AI를 호출하던 주도권이 역전되어 이제는 AI가 필요할 때만 사람을 호출합니다.\n\n[발표 대상]\n자율 그래프 주도 개발 방법론에 관심있는 개발자나 기획자\n\n[목차]\n1. AI가 다 해 주는데, 뭐가 문제지? (배경 및 문제 정의)\n2. 어떻게 스스로 굴러가게 할까? (접근 방법 및 실행 과정)\n3. 처음부터 잘 굴러갔을까? (어려움 및 극복 과정)\n4. 그래서, 무엇이 달라졌나? (성과 및 임팩트)&amp;quot;, &quot;providerUrl&quot;: &amp;quot;https://clip-viewer.naver.com/&amp;quot;, &quot;providerName&quot;: &amp;quot;NAVER Clip&amp;quot;, &quot;align&quot;: &amp;quot;&amp;quot;, &quot;type&quot; : &amp;quot;video&amp;quot; }}&apos; data-module-v2=&apos;{&quot;type&quot;:&quot;v2_oembed&quot;, &quot;id&quot; :&amp;quot;SE-36827c26-943d-49d0-8d1b-ac1768aa55fa&amp;quot;, &quot;data&quot; : { &quot;html&quot;: &amp;quot;&amp;lt;iframe src&amp;#x3D;\&amp;quot;https://clip-viewer.naver.com/oembed/?mediaId&amp;#x3D;76CFB711206BBFAAA7AF693FC12A4E395EB3&amp;amp;mediaType&amp;#x3D;LONG_FORM&amp;amp;serviceType&amp;#x3D;CLIP\&amp;quot; title&amp;#x3D;\&amp;quot;NAVER Clip\&amp;quot; style&amp;#x3D;\&amp;quot;width:100%\&amp;quot; height&amp;#x3D;\&amp;quot;575\&amp;quot; frameborder&amp;#x3D;\&amp;quot;0\&amp;quot; scrolling&amp;#x3D;\&amp;quot;no\&amp;quot; allow&amp;#x3D;\&amp;quot;web-share\&amp;quot;&amp;gt;&amp;lt;/iframe&amp;gt;&amp;quot;, &quot;originalWidth&quot; : &quot;889&quot;, &quot;originalHeight&quot; : &quot;575&quot;, &quot;contentMode&quot; : &amp;quot;fit&amp;quot;, &quot;description&quot;: &amp;quot;NAVER D2 | 노트북을 닫아도 개발은 계속된다: 자율 그래프 주도 개발 (네이버 사내 기술 교류 행사인 NAVER Engineering Day 10th 에서 발표되었던 세션을 공개합니다.) [발...&amp;quot;, &quot;inputUrl&quot;: &amp;quot;https://m.naver.com/shorts/?seedMediaId&amp;#x3D;76CFB711206BBFAAA7AF693FC12A4E395EB3&amp;amp;serviceType&amp;#x3D;CLIP&amp;quot;, &quot;thumbnailUrl&quot; : &amp;quot;https://clip-service-phinf.pstatic.net/MjAyNjExMTZfNTAg/MDAxNzk0ODE5MDExNzY0.dOIP1dk82OBLjQAQ5Wf4pXEoMekQc1jrT3v2RVu8gVAg.nmiy_NZsuE3dtT13XOYLJnTBMEvg276FxElzA-L7Ujkg.PNG/image.png&amp;quot;, &quot;thumbnailHeight&quot; : &quot;116&quot;, &quot;thumbnailWidth&quot; : &quot;180&quot;, &quot;title&quot;: &amp;quot;노트북을 닫아도 개발은 계속된다: 자율 그래프 주도 개발\n\n(네이버 사내 기술 교류 행사인 NAVER Engineering Day 10th 에서 발표되었던 세션을 공개합니다.)\n\n[발표 내용]\n&amp;#x27;자율 그래프 주도 개발(Autonomous Graph-Driven Development)&amp;#x27;에서는 사람의 직접적인 지시 없이 그래프가 프로젝트 진행을 주도합니다. 스펙 문서와 코드는 AI Agent 루프가 작성하고, 결정론적 코드가 이를 기계적으로 검사하며, 결함은 피드백 루프를 통해 자동으로 바로잡습니다. 사람이 AI를 호출하던 주도권이 역전되어 이제는 AI가 필요할 때만 사람을 호출합니다.\n\n[발표 대상]\n자율 그래프 주도 개발 방법론에 관심있는 개발자나 기획자\n\n[목차]\n1. AI가 다 해 주는데, 뭐가 문제지? (배경 및 문제 정의)\n2. 어떻게 스스로 굴러가게 할까? (접근 방법 및 실행 과정)\n3. 처음부터 잘 굴러갔을까? (어려움 및 극복 과정)\n4. 그래서, 무엇이 달라졌나? (성과 및 임팩트)&amp;quot;, &quot;providerUrl&quot;: &amp;quot;https://clip-viewer.naver.com/&amp;quot;, &quot;providerName&quot;: &amp;quot;NAVER Clip&amp;quot;, &quot;align&quot;: &amp;quot;&amp;quot;, &quot;type&quot; : &amp;quot;video&amp;quot; }}&apos;&gt;&lt;/script&gt;
-        &lt;/div&gt;
-        
-        &lt;div class=&quot;se-component se-text se-l-default&quot; id=&quot;SE-bc6f2d16-119e-4a6e-8d03-d067fc2ad402&quot;&gt;
-        &lt;div class=&quot;se-component-content&quot;&gt;
-        &lt;div class=&quot;se-section se-section-text se-l-default&quot;&gt;
-        &lt;div class=&quot;se-module se-module-text&quot;&gt;
-        &lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-821621bd-b324-4fc8-ae13-b75b24a7f4f6&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare   &quot; id=&quot;SE-8d2dfbe2-fb7c-473d-a778-2d4a628b62ba&quot;&gt;&lt;b&gt;​&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-c3cd05c8-1bab-4299-806b-f92883ce0455&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare   &quot; id=&quot;SE-1c2accbb-7488-45a4-b1a2-d2751f9411e3&quot;&gt;&lt;b&gt;발표 내용&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-aaf77b86-20c5-43a7-912d-c81b2a66ac8d&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-9c8b99b5-551f-4083-a9b1-08fc36a83eb6&quot;&gt;&amp;#x27;자율 그래프 주도 개발(Autonomous Graph-Driven Development)&amp;#x27;에서는 사람의 직접적인 지시 없이 그래프가 프로젝트 진행을 주도합니다. 스펙 문서와 코드는 AI Agent 루프가 작성하고, 결정론적 코드가 이를 기계적으로 검사하며, 결함은 피드백 루프를 통해 자동으로 바로잡습니다. 사람이 AI를 호출하던 주도권이 역전되어 이제는 AI가 필요할 때만 사람을 호출합니다.&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-982aa55b-0572-45e6-a595-888c363f8341&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-20aad7f9-a7cb-4684-8ce5-aaef6f27ee8a&quot;&gt;​&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-108ce49d-0b9f-4de6-80a3-28b04742bc71&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-c6a0d359-ec95-4f83-8d23-f5ee645ca339&quot;&gt;​&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-3a20f8cf-79f2-4822-ae0a-46712168310c&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-05109ab5-89c5-4986-a0ed-ad880bd267c3&quot;&gt;&lt;b&gt;발표 대상&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-5d67feaa-d723-43b9-ad47-6b4a43725c1b&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-45d6eaf2-d99b-4ed4-86f1-7d18a1a7ce72&quot;&gt;자율 그래프 주도 개발 방법론에 관심있는 개발자나 기획자&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-99842fe4-9b95-439e-913b-1a18efbb9d42&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-0e456f46-127a-4faa-a884-08bd96e464d5&quot;&gt;​&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-885d962c-a67f-46d5-a681-b909cbdca528&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-7af88887-0bec-40b0-ae59-878775e76444&quot;&gt;&lt;b&gt;목차&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-60d6decf-623c-4367-91fa-c35becf48e49&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-fa21b5a2-df01-4f00-b69d-6d876792c4ec&quot;&gt;&lt;b&gt;1. AI가 다 해 주는데, 뭐가 문제지? (배경 및 문제 정의)&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;ul class=&quot;se-text-list se-text-list-type-bullet-disc&quot;&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-f34c651d-234b-4b49-854e-f4ffc049ba94&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-213ac8a6-a9fa-4d85-a9a2-89e28ff12c65&quot;&gt;여전히 사람이 주도한다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-518f6544-39be-4207-87dd-a26e082b4acc&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-08f4ea0f-a1fd-4d9f-9a08-868fed44ea1d&quot;&gt;요구사항은 항상 변한다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-32842ed5-d93d-497a-b59e-7531ea69b9ba&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-63e26534-1387-41b5-95c8-09565f7a8f40&quot;&gt;AI 협업에 남은 빈자리, 자율 진행&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;/ul&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-5fcc7efe-08d4-4ec8-a8ad-06731d2c05f0&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-5d34a42c-8602-48e5-bee8-21ac1828bd85&quot;&gt;​&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-c700a3ce-1594-4547-a7ae-b83f382f7af9&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-a9fcd08d-8dd4-4fd2-9a41-1ad594dd2072&quot;&gt;&lt;b&gt;2. 어떻게 스스로 굴러가게 할까? (접근 방법 및 실행 과정)&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;ul class=&quot;se-text-list se-text-list-type-bullet-disc&quot;&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-885ae3bd-c917-4fdf-bed1-a9e1ef3f3ee9&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-016c20c9-de84-4b0a-b423-0b18632ee6ac&quot;&gt;Autonomous Graph-Driven Development (용어 정의)&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-27884414-6d81-4c78-abe2-3371ebb15abf&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-f2fdaeda-2b98-4b5a-bc0c-17c3f413d31f&quot;&gt;Don&amp;#x27;t call us, we&amp;#x27;ll call you&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-d69df291-2e35-4bf6-8c8a-15a985a69d10&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-fd279767-ec05-40be-8362-592ae78d99f5&quot;&gt;그래프의 핵심 원칙&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-0df34546-ccfc-4b92-977a-6d6ef7f824c6&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-bf0b0878-e864-4822-80a3-1bf4a7451904&quot;&gt;그래프 구조&lt;/span&gt;&lt;/p&gt;
-        &lt;ul class=&quot;se-text-list se-text-list-type-bullet-circle&quot;&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-e4cc15f1-2296-415e-a20c-bc399ad921e4&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-b97dcc7c-4505-42fa-ad68-2d6a2fc4b4a6&quot;&gt;노드 ① Upstream — 기획서 변경을 요구사항으로 옮긴다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-63a3b7ba-2168-41aa-a132-3cc14866eaef&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-f1038d49-8cf7-4a7d-8e4f-d895c4067c6b&quot;&gt;노드 ② Spec-drive — 스펙을 확정한다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-ecb04e4f-e49f-4630-b278-180f072a1ccc&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-2d3614c3-ac8c-4799-a1d0-3ffc62d20dd4&quot;&gt;노드 ③ Dev — 확정된 스펙을 구현한다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-77567238-2c5a-4308-a772-8882fe72cc40&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-bc51087c-4159-4ac6-92a6-d9931ad97332&quot;&gt;노드 ③ Dev 사례 — 복잡한 AI 대화 구현, 토큰 비용 $199.61&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-8ddb9814-4679-45a6-8161-5b688884e03a&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-2604f5b7-a607-4f99-814f-e1ea89174f3e&quot;&gt;노드 ④ Verify — 배포된 코드를 E2E 테스트로 검증한다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-09edfd4e-c9da-4f4e-9e60-caa07ba8feff&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-5ee00fe3-c00e-4821-9218-fc3bb740c476&quot;&gt;노드 ⑤ Audit — 스펙의 논리적 결함을 찾는다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;/ul&gt;&lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-7d7a86fd-bd70-4265-8619-e44e50733825&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-96c4ebfa-dec5-42ad-b120-97f2f3ff5a7a&quot;&gt;진행 현황 대시보드 — 어디까지 왔고, 왜 멈춰 있는가?&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;/ul&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-a5f1a112-f4bb-48c6-878c-65432d2520c4&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-5f78ff32-9d4d-4f4e-b751-1cecf3f5f04e&quot;&gt;&lt;b&gt;​&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-7d9ec9d2-c197-4172-b35e-8c36c596a3a7&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-4fd78ffd-2b8b-4afc-ad98-863ccd98a42d&quot;&gt;&lt;b&gt;3. 처음부터 잘 굴러갔을까? (어려움 및 극복 과정)&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;ul class=&quot;se-text-list se-text-list-type-bullet-disc&quot;&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-3fbab5c6-3b3c-430e-b1c2-50f339f11b94&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-ccf424b7-e13a-49f9-846e-85274ab47c14&quot;&gt;그래프 자체가 또 하나의 제품이었다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-9ccb0f33-8254-45ee-887f-dde63ce800b3&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-d4d8a53d-1c50-4b9d-8be3-fc1599fb9f3f&quot;&gt;어려움 ① 루프 안정화 — 루프는 눈치채지 못했다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-0bde60b0-04e3-44dc-9572-dadbb2a65cb7&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-4ecb7391-7ad0-4142-9b6d-bd986b43b45e&quot;&gt;어려움 ② AI와 협업 — 그래프는 쉬지 않는다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-03a34980-d002-431a-9f0f-c7195c74d113&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-2af0d6e2-4c64-433b-9c9e-8121872cad6e&quot;&gt;어려움 ③ 기획과 협업 — 애매한 문장은 AI도, 사람도 오해한다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;/ul&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-06d3ee1d-46fe-4352-82e8-28049e0dbf51&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-74c06860-1d95-4ac6-b42a-df86c5a5e391&quot;&gt;&lt;b&gt;​&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-8c1e3d91-d7f7-4b77-ac22-814b17eca296&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-6a8881e3-ddc1-4ea0-8522-14e15f8cb75b&quot;&gt;&lt;b&gt;4. 그래서, 무엇이 달라졌나? (성과 및 임팩트)&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;ul class=&quot;se-text-list se-text-list-type-bullet-disc&quot;&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-1ec60bb8-0853-44c9-bfd1-d40f588ce77f&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-ee7268b3-65fe-4d19-bf3c-af83d51b1d3b&quot;&gt;사람은 도구를 만들고, 루프는 제품을 만든다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-2b2159a7-6a90-4484-88d1-86e3d31bc09b&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-817747c1-680e-4b4a-9b2a-dfc9ee728ae1&quot;&gt;성과 ① 리드타임 — 사람의 결정만 남는다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-f27d8f16-2815-4428-8fb9-74f77f186550&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-b141bf35-40aa-4f7e-8bee-c6d7873ea644&quot;&gt;성과 ② 인력 — 백엔드 개발 공수 86% 절감&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-2fed06e0-5207-4468-9aed-096145a143a9&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-21c0e64d-989e-445b-8d5b-2b62880fad18&quot;&gt;성과 ③ 토큰 비용 — 루프는 프런티어 모델이 아니어도 충분하다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-1c003366-f102-441f-a36f-6c986af10bb5&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-42cf7725-b4db-499b-8b35-b2a67a6cdae9&quot;&gt;성과 ④ 전체 비용 — 사람 + AI를 합쳐도 71% 절감&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-fcb34d1c-bb59-47ae-9065-25c805d099e0&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-742c49b8-a498-41d5-8020-ba3260a13027&quot;&gt;임팩트 ① 일하는 방식의 변화 — Human-in-the-loop&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-c8a8e0bc-281b-4112-8546-893c103fc448&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-ebf06426-b27c-4586-ac44-f142647bf9a8&quot;&gt;임팩트 ② 확장 가능성 — 그래프 운영 도구에는 서비스 지식이 없다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;/ul&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-709db956-e085-4811-8a59-6f95fb24de41&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-5c6709d0-72a0-415f-8018-7785c4b6e31f&quot;&gt;&lt;b&gt;​&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-68f69005-520d-42ae-a731-a4ac7cab8630&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-21f8f1c5-136a-465b-b282-402770964179&quot;&gt;&lt;b&gt;마무리&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;ul class=&quot;se-text-list se-text-list-type-bullet-disc&quot;&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-04b7d390-042b-4406-9796-c8d29a8a4979&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-c0887ccf-0cef-41c5-80f6-322b0f6c9528&quot;&gt;결정만 하면, 그래프가 알아서 합니다&lt;/span&gt;&lt;/p&gt;
-        &lt;/li&gt;&lt;/ul&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-ecacad9e-76be-42d2-96e3-05eb4cbcfb43&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-74e6b64f-5c7a-4211-ae4f-fb1be4a5049c&quot;&gt;​&lt;/span&gt;&lt;/p&gt;
-        &lt;!-- } SE-TEXT --&gt;
-        &lt;/div&gt;
-        &lt;/div&gt;
-        &lt;/div&gt;
-        &lt;script type=&quot;text/data&quot; class=&quot;__se_module_data&quot; data-module-v2=&apos;{&quot;type&quot;: &quot;v2_text&quot;, &quot;id&quot;: &quot;SE-bc6f2d16-119e-4a6e-8d03-d067fc2ad402&quot;, &quot;data&quot;: {&quot;ctype&quot;: &quot;text&quot;  }}&apos;&gt;&lt;/script&gt;
-        &lt;/div&gt;                &lt;div class=&quot;se-component se-table se-l-table_layout5&quot; id=&quot;SE-3568f101-93d2-40b3-82a8-6eec611fe463&quot;&gt;
-        &lt;div class=&quot;se-component-content&quot;&gt;
-        &lt;div class=&quot;se-section se-section-table se-l-table_layout5 se-section-align-left&quot; style=&quot;width: 99.0%;&quot;&gt;
-        &lt;div class=&quot;se-table-container&quot;&gt;
-        &lt;table class=&quot;se-table-content&quot; style=&quot;&quot;&gt;
-        &lt;tbody&gt;&lt;tr class=&quot;se-tr&quot;&gt;&lt;td class=&quot;se-cell&quot; colspan=&quot;1&quot; rowspan=&quot;1&quot; style=&quot;width: 100.0%; height: 43.0px; &quot;&gt;
-        &lt;div class=&quot;se-module se-module-text&quot;&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-7e8fb0d3-167d-4c22-88a6-7efbb3de9054&quot;&gt;&lt;span style=&quot;&quot; class=&quot;se-fs- se-ff-nanumsquare   &quot; id=&quot;SE-7cc41998-c7db-4a11-965e-aa3956958e49&quot;&gt;&lt;b&gt;◎ NAVER Engineering Day란?&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;/div&gt;&lt;div class=&quot;se-module se-module-text&quot;&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-1c5b90f0-0063-4c56-bded-decb43f38c7c&quot;&gt;&lt;span style=&quot;&quot; class=&quot;se-fs- se-ff-nanumsquare   &quot; id=&quot;SE-3edaa8a2-8199-4008-a1ab-c737af7a16d2&quot;&gt;&lt;b&gt;​&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;/div&gt;&lt;div class=&quot;se-module se-module-text&quot;&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-700aa939-084a-4eb5-8c2f-b3b992b292ce&quot;&gt;&lt;span style=&quot;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare   &quot; id=&quot;SE-8a52a149-68c7-4602-bec6-98d68fdd9e73&quot;&gt;NAVER에서는 사내 개발 경험과 기술 트렌드를 교류를 할 수 있는 프로그램이 많이 있습니다. 그중 이제는 매회 평균 100개 이상의 발표가 이루어지는 NAVER Engineering Day를 빼놓을 수 없는데요.&lt;/span&gt;&lt;/p&gt;
-        &lt;/div&gt;&lt;div class=&quot;se-module se-module-text&quot;&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-772f0daa-05dc-4aba-a658-32e2ab2dee3b&quot;&gt;&lt;span style=&quot;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare   &quot; id=&quot;SE-265dc7e1-ca2f-4cb8-b3bb-a307f504a107&quot;&gt;2016년부터 시작된 ENGINEERING DAY는 실무에서의 기술 개발 경험과 새로운 기술과 플랫폼 도입 시 유용하게 활용될 수 있는 팁 등을 공유하며 서로 배우고 성장하는 네이버의 대표적인 사내 개발자 행사입니다.(&lt;/span&gt;&lt;span style=&quot;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare   &quot; id=&quot;SE-647a3ebb-5f24-43ff-bb35-1f76a1afb41c&quot;&gt;&lt;a href=&quot;https://d2.naver.com/news/0907869&quot; class=&quot;se-link __se_link&quot; data-linktype=&quot;text&quot; data-linkdata=&apos;{&quot;id&quot;: &quot;SE-647a3ebb-5f24-43ff-bb35-1f76a1afb41c&quot;, &quot;link&quot;: &quot;https://d2.naver.com/news/0907869&quot;}&apos; target=&quot;_blank&quot;&gt;관련 포스팅 보기&lt;/a&gt;&lt;/span&gt;&lt;span style=&quot;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare   &quot; id=&quot;SE-ce707a1b-550c-40b2-9f7a-461cb59905c3&quot;&gt;)&lt;/span&gt;&lt;/p&gt;
-        &lt;/div&gt;&lt;div class=&quot;se-module se-module-text&quot;&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-a96c11cf-a7a4-4b5b-89e3-13bcdeae832d&quot;&gt;&lt;span style=&quot;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare   &quot; id=&quot;SE-d5df2268-289a-4a09-8301-532dbb257c56&quot;&gt;올해 진행된 NAVER Engineering Day의 일부 세션을 공개합니다.&lt;/span&gt;&lt;/p&gt;
-        &lt;/div&gt;
-        
-        &lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;
-        &lt;/table&gt;
-        &lt;/div&gt;
-        &lt;/div&gt;
-        &lt;/div&gt;
-        &lt;script type=&quot;text/data&quot; class=&quot;__se_module_data&quot; data-module=&apos;{&quot;type&quot;:&quot;v2_table&quot;, &quot;id&quot; : &quot;SE-3568f101-93d2-40b3-82a8-6eec611fe463&quot;, &quot;data&quot;: { &quot;columnCount&quot; : &quot;1&quot; }}&apos; data-module-v2=&apos;{&quot;type&quot;: &quot;v2_table&quot;, &quot;id&quot;: &quot;SE-3568f101-93d2-40b3-82a8-6eec611fe463&quot;, &quot;data&quot;: {&quot;ctype&quot;: &quot;table&quot;, &quot;columnCount&quot;: &quot;1&quot;  }}&apos;&gt;&lt;/script&gt;
-        &lt;/div&gt;                &lt;div class=&quot;se-component se-text se-l-default&quot; id=&quot;SE-c7a073ca-540f-406d-b786-3f8d87b9c5da&quot;&gt;
-        &lt;div class=&quot;se-component-content&quot;&gt;
-        &lt;div class=&quot;se-section se-section-text se-l-default&quot;&gt;
-        &lt;div class=&quot;se-module se-module-text&quot;&gt;
-        &lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-ab2f60b1-60ed-4ede-97f7-da23d5dc6e96&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-fafd4bab-77bb-4f6a-95d5-ebcfa07cb700&quot;&gt;&lt;b&gt;​&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;!-- } SE-TEXT --&gt;&lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-ccb8f530-7d6b-4b62-86ed-f45ce19547b3&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-bc4e8421-5c74-4c62-beed-fd29ae2402bf&quot;&gt;&lt;b&gt;[동영상 제공 채널 안내]&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;!-- } SE-TEXT --&gt;&lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-c4df214f-29ed-4d6f-a0b3-0c616bef8583&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-35e5a6dd-10a4-45c4-bb09-2980bffc6dd4&quot;&gt;네이버 TV 서비스 종료로 인해 기존 네이버 TV 채널을 &lt;/span&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-08896a69-cb93-496f-81ec-5c3204473e94&quot;&gt;&lt;b&gt;클립(&lt;/b&gt;&lt;/span&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-b1b4a821-a342-4b96-bdd4-4b4e6771c4e4&quot;&gt;&lt;a href=&quot;https://clip.naver.com/@devrel_d2?tab&amp;#x3D;all&amp;amp;filter&amp;#x3D;all&quot; class=&quot;se-link __se_link&quot; data-linktype=&quot;text&quot; data-linkdata=&apos;{&quot;id&quot;: &quot;SE-b1b4a821-a342-4b96-bdd4-4b4e6771c4e4&quot;, &quot;link&quot;: &quot;https://clip.naver.com/@devrel_d2?tab&amp;#x3D;all&amp;amp;#38;filter&amp;#x3D;all&quot;}&apos; target=&quot;_blank&quot;&gt;&lt;b&gt;@devrel_d2&lt;/b&gt;&lt;/a&gt;&lt;/span&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-78f4ba46-bae4-4e2a-a2a7-2f6be006bef1&quot;&gt;&lt;b&gt;)으로 이동하였습니다.&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
-        &lt;!-- } SE-TEXT --&gt;&lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-cd26bfbe-df92-4d72-a5a0-1192e0f3ad1c&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-81d87490-ebc0-40e1-af2b-c516962a0b2b&quot;&gt;앞으로도 많은 관심과 팔로우 부탁드리겠습니다.&lt;/span&gt;&lt;/p&gt;
-        &lt;!-- } SE-TEXT --&gt;
-        &lt;/div&gt;
-        &lt;/div&gt;
-        &lt;/div&gt;
-        &lt;script type=&quot;text/data&quot; class=&quot;__se_module_data&quot; data-module-v2=&apos;{&quot;type&quot;: &quot;v2_text&quot;, &quot;id&quot;: &quot;SE-c7a073ca-540f-406d-b786-3f8d87b9c5da&quot;, &quot;data&quot;: {&quot;ctype&quot;: &quot;text&quot;  }}&apos;&gt;&lt;/script&gt;
-        &lt;/div&gt;    &lt;/div&gt;
-        &lt;/div&gt;
       </content:encoded>
     </item>
   </channel>
