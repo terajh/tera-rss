@@ -4,12 +4,12 @@
     <title>dev RSS - 네이버 D2</title>
     <link>https://d2.naver.com</link>
     <description>네이버 D2 RSS 피드</description>
-    <lastBuildDate>Thu, 03 Dec 2026 17:34:47 GMT</lastBuildDate>
+    <lastBuildDate>Fri, 04 Dec 2026 23:13:19 GMT</lastBuildDate>
     <item>
       <title>JuiceFS P2P 워밍업 - GPU 노드들이 캐시를 서로 나눠 채우게 하기</title>
       <link>https://d2.naver.com/helloworld/9583491</link>
       <guid>https://d2.naver.com/helloworld/9583491</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;AI 모델을 학습하거나 서빙할 때는 가중치와 학습 데이터를 공유 파일 시스템 하나에 올려 두고, 여러 GPU 노드가 같은 데이터를 동시에 읽는 구성이 일반적입니다. JuiceFS처럼 오브젝트 스토리지를 백엔드로 쓰는 파일 시스템은 이런 구성에 잘 맞습니다. 데이터는 오브젝트 스토리지에 한 벌만 있고, 각 노드가 그것을 마운트해서 함께 읽습니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;네이버에서 JuiceFS를 도입한 과정은 &lt;a href=&quot;https://d2.naver.com/helloworld/4555524&quot; rel=&quot;nofollow&quot;&gt;AI 플랫폼을 위한 스토리지 JuiceFS 도입기&lt;/a&gt;, Hadoop 생태계와의 연동은 &lt;a href=&quot;https://d2.naver.com/helloworld/5215257&quot; rel=&quot;nofollow&quot;&gt;JuiceFS: 오브젝트 스토리지를 활용하는 HDFS 호환 분산 파일 시스템&lt;/a&gt;에서 다뤘습니다. 이 글은 그 이후에 부딪힌 문제를 다룹니다. 여러 GPU 노드가 동시에 캐시를 워밍업하면 노드마다 같은 데이터를 따로 내려받게 됩니다. 이 중복 전송 문제를 해결하기 위해, 노드끼리 캐시를 나눠 채우는 P2P 워밍업을 설계했습니다. 그 결과 10개 노드가 100GiB 데이터셋을 동시에 워밍업했을 때, 각자 내려받는 경우보다 워밍업은 4.7배 빨라졌고 오브젝트 스토리지 읽기는 85% 줄었습니다.&lt;/p&gt;
@@ -25,7 +25,7 @@
         &lt;p dir=&quot;auto&quot;&gt;이렇게 여러 노드가 동시에 워밍업하면 세 가지 문제가 생깁니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;첫 번째는 스토리지 대역폭입니다. 노드들이 서로의 존재를 모른 채 같은 블록을 각자 내려받으면, 오브젝트 스토리지는 같은 데이터를 N번 내보내야 합니다. 100GiB 데이터셋을 10개 노드가 동시에 워밍업하면 전송량은 100GiB × 10 = 1,000GiB가 되고, 노드가 늘어나는 만큼 전송량도 커집니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;문제는 이 대역폭을 마음껏 쓸 수 없다는 점입니다. 네이버의 오브젝트 스토리지는 여러 서비스가 함께 사용하는 사내 공용 스토리지입니다. 그래서 한 사용자의 트래픽이 다른 서비스에 영향을 주지 않도록 사용자별 상한을 두고 운영합니다. 피어당 오브젝트 스토리지 다운로드를 1,000Mbps(125MB/s)로 제한한 환경에서 10개 노드가 각자 내려받게 하고 측정하니 17분이 걸렸습니다. 사내 환경이 아니더라도 사정은 같습니다. 퍼블릭 클라우드의 오브젝트 스토리지는 요청 수와 전송량에 따라 과금되므로, 중복 전송은 그대로 비용이 됩니다. 따라서 대역폭을 늘리는 방법이 아니라 오브젝트 스토리지로 몰리는 트래픽 자체를 줄이는 방법으로 부하를 해결해야 합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;두 번째는 메타데이터 엔진 부하입니다. 워밍업을 시작하려면 먼저 대상 경로 아래의 파일을 스캔해서 각 파일이 어떤 블록으로 이뤄져 있는지 알아내야 합니다. 지금의 &lt;code class=&quot;notranslate&quot;&gt;juicefs warmup&lt;/code&gt;은 이 스캔을 노드마다 독립적으로 수행합니다. 그래서 N개 노드가 같은 경로를 동시에 스캔하면 메타데이터 엔진이 처리해야 하는 조회량은 노드 수(&lt;math-renderer class=&quot;js-inline-math&quot; style=&quot;display: inline-block&quot; data-run-id=&quot;16749eccaa20b120bcb0386be53e204c&quot;&gt;$N$&lt;/math-renderer&gt;)와 파일 수(&lt;math-renderer class=&quot;js-inline-math&quot; style=&quot;display: inline-block&quot; data-run-id=&quot;16749eccaa20b120bcb0386be53e204c&quot;&gt;$M$&lt;/math-renderer&gt;)를 곱한 만큼, 즉 &lt;math-renderer class=&quot;js-inline-math&quot; style=&quot;display: inline-block&quot; data-run-id=&quot;16749eccaa20b120bcb0386be53e204c&quot;&gt;$O(N \times M)$&lt;/math-renderer&gt;으로 늘어납니다. 노드가 늘어날수록, 파일이 많아질수록 메타데이터 엔진에 걸리는 부하도 선형으로 커집니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;두 번째는 메타데이터 엔진 부하입니다. 워밍업을 시작하려면 먼저 대상 경로 아래의 파일을 스캔해서 각 파일이 어떤 블록으로 이뤄져 있는지 알아내야 합니다. 지금의 &lt;code class=&quot;notranslate&quot;&gt;juicefs warmup&lt;/code&gt;은 이 스캔을 노드마다 독립적으로 수행합니다. 그래서 N개 노드가 같은 경로를 동시에 스캔하면 메타데이터 엔진이 처리해야 하는 조회량은 노드 수(N)와 파일 수(M)를 곱한 만큼, 즉 O(N×M)으로 늘어납니다. 노드가 늘어날수록, 파일이 많아질수록 메타데이터 엔진에 걸리는 부하도 선형으로 커집니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd3-concurrent-warmup.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd3-concurrent-warmup.svg&quot; alt=&quot;10개 Pod가 서로를 모른 채 동시에 워밍업을 시작한 상황. 같은 블록을 오브젝트 스토리지에서 각자 처음부터 내려받아 같은 데이터가 10번 읽히고(실선), 블록 스캔도 노드마다 독립적으로 반복돼 메타데이터 엔진 조회는 O(N×M)으로 늘어난다(점선)&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 2 10개 Pod가 동시에 워밍업할 때의 중복 다운로드와 중복 스캔&lt;/span&gt;&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;세 번째는 사용성입니다. 워밍업은 워크로드보다 먼저 실행되어야 합니다. 그래서 현재는 노드 N대에서 워밍업하려면 사용자가 워밍업용 Job을 따로 작성하거나 워크로드마다 init 컨테이너를 끼워 넣어야 합니다. 어느 쪽이든 학습이나 서빙 자체와는 무관한 준비 작업이고, 실수하기도 쉽습니다.&lt;/p&gt;
@@ -47,8 +47,7 @@
         &lt;tr&gt;
         &lt;td&gt;② 메타데이터 엔진 부하&lt;/td&gt;
         &lt;td&gt;같은 경로를 N대가 동시에 스캔해 블록 목록 생성&lt;/td&gt;
-        &lt;td&gt;
-        &lt;math-renderer class=&quot;js-inline-math&quot; style=&quot;display: inline-block&quot; data-run-id=&quot;16749eccaa20b120bcb0386be53e204c&quot;&gt;$O(N \times M)$&lt;/math-renderer&gt;, 노드 수와 파일 수에 비례해 증가&lt;/td&gt;
+        &lt;td&gt;O(N×M), 노드 수와 파일 수에 비례해 증가&lt;/td&gt;
         &lt;/tr&gt;
         &lt;tr&gt;
         &lt;td&gt;③ 사용성&lt;/td&gt;
@@ -59,7 +58,7 @@
         &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
         &lt;p dir=&quot;auto&quot;&gt;①과 ②는 성능 문제이고, ③은 사용성 문제입니다.&lt;/p&gt;
         &lt;h2 dir=&quot;auto&quot;&gt;기존 도구 검토&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;스토리지 대역폭 문제를 P2P로 해결한다는 생각 자체는 새롭지 않습니다. 여러 노드에 같은 데이터를 빠르게 나눠 주는 문제는 인접 영역에서 이미 여러 번 해결됐습니다. &lt;a href=&quot;https://github.com/naver/p2pcp&quot; rel=&quot;nofollow&quot;&gt;naver/p2pcp&lt;/a&gt;는 같은 파일을 여러 노드에 P2P로 나눠 보내는 도구로 이미 검증되어 있고, &lt;a href=&quot;https://github.com/dragonflyoss/dragonfly&quot; rel=&quot;nofollow&quot;&gt;Dragonfly&lt;/a&gt; 같은 범용 P2P 배포 도구는 컨테이너 이미지나 대용량 파일을 여러 노드에 배포하는 데 흔히 쓰입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;스토리지 대역폭 문제를 P2P로 해결한다는 생각 자체는 새롭지 않습니다. 여러 노드에 같은 데이터를 빠르게 나눠 주는 문제는 인접 영역에서 이미 여러 번 해결됐습니다. &lt;a href=&quot;https://naver.github.io/p2pcp/&quot; rel=&quot;nofollow&quot;&gt;naver/p2pcp&lt;/a&gt;는 같은 파일을 여러 노드에 P2P로 나눠 보내는 도구로 이미 검증되어 있고, &lt;a href=&quot;https://github.com/dragonflyoss/dragonfly&quot; rel=&quot;nofollow&quot;&gt;Dragonfly&lt;/a&gt; 같은 범용 P2P 배포 도구는 컨테이너 이미지나 대용량 파일을 여러 노드에 배포하는 데 흔히 쓰입니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;그래서 처음에는 이런 기존 도구를 그대로 사용하는 방안부터 검토했습니다. 하지만 어느 도구도 문제 ①과 ②를 동시에 해결하지는 못했습니다.&lt;/p&gt;
         &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
         &lt;thead&gt;
@@ -133,13 +132,13 @@
         &lt;p dir=&quot;auto&quot;&gt;이처럼 랑데부 해싱 기반 정렬은 정적 분할의 고아 블록과 재분할 문제를 피하면서 랜덤 셔플의 분산 효과는 그대로 유지하고, 재시작에도 견디는 특성까지 얻습니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;큐 순서가 피어마다 다르므로 피어들은 같은 시점에 서로 다른 블록을 오브젝트 스토리지에서 받아 오고, 받은 블록을 즉시 다른 피어에게 넘깁니다. 그래서 각 블록은 오브젝트 스토리지에서 대부분 한 번만 내려받고, 나머지 노드는 그 블록을 피어에게서 받습니다. 오브젝트 스토리지 중복 전송이 줄어드는 이유가 여기에 있습니다.&lt;/p&gt;
         &lt;h2 dir=&quot;auto&quot;&gt;메타데이터 엔진 - 한 노드만 스캔&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;앞서 확인한 조회량 &lt;math-renderer class=&quot;js-inline-math&quot; style=&quot;display: inline-block&quot; data-run-id=&quot;16749eccaa20b120bcb0386be53e204c&quot;&gt;$O(N \times M)$&lt;/math-renderer&gt;을 &lt;math-renderer class=&quot;js-inline-math&quot; style=&quot;display: inline-block&quot; data-run-id=&quot;16749eccaa20b120bcb0386be53e204c&quot;&gt;$O(M)$&lt;/math-renderer&gt;으로 줄이는 방법은 하나입니다. 한 노드만 스캔하고 그 결과를 나머지 노드에 나눠 주는 것입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;앞서 확인한 조회량 O(N×M)을 O(M)으로 줄이는 방법은 하나입니다. 한 노드만 스캔하고 그 결과를 나머지 노드에 나눠 주는 것입니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;문제는 그 &apos;한 노드&apos;를 누가, 어떻게 정하느냐입니다. 보통은 etcd나 ZooKeeper 같은 코디네이션 서비스에 맡기지만, 이 설계에서는 새로운 컴포넌트를 추가하지 않는다는 제약을 처음부터 두었습니다. 워밍업 하나를 위해 별도 컴포넌트를 배포하고 운영하는 것은 부담스럽기 때문입니다. 다음 두 결정은 모두 이 제약에서 나왔습니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;첫째, 리더는 선출하지 않고 계산합니다. 피어들은 서로를 찾아 나가다가 최소 인원 임계치(&lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt; 명령의 &lt;code class=&quot;notranslate&quot;&gt;--min-peers&lt;/code&gt;)에 이르면, 그때까지 찾은 주소를 정렬해 주소가 가장 작은 피어를 리더로 삼습니다. 각 피어는 &apos;나보다 작은 주소가 없으면 내가 리더&apos;라고 스스로 판단할 뿐 누구와도 메시지를 주고받지 않습니다. 모든 피어가 같은 입력에 같은 계산을 하므로 결과도 같습니다. 다만 입력이 같아지도록 임계치까지 기다린 뒤에 판단합니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;둘째, 리더와 나머지 피어(팔로워) 사이의 전달 경로로 이미 있는 오브젝트 스토리지를 사용합니다. 리더는 스캔 결과인 블록 목록을 매니페스트 객체로 올리고, 팔로워는 그 객체가 나타날 때까지 폴링하다가 내려받습니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd6-manifest-sharing.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EB%82%A8%EA%B2%BD%EC%99%84%2Ffiles%2Fd6-manifest-sharing.svg&quot; alt=&quot;세 피어가 서로를 찾고 기다린 뒤 한 명만 리더가 되고, 리더만 메타데이터 엔진에 경로를 물어 매니페스트를 오브젝트 스토리지에 올리면 나머지가 그것을 내려받아 확인하는 흐름&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 6 리더 결정과 매니페스트 공유 흐름&lt;/span&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;매니페스트는 리더가 만들지만 시스템이 지우지는 않습니다. 언제 지워도 안전한지를 어느 피어도 혼자서는 알 수 없기 때문입니다. 늦게 합류한 팔로워는 매니페스트를 받아 가야 하고, 재시작한 리더는 이미 올라간 매니페스트를 다시 사용합니다. 한편 같은 경로라도 그사이 파일이 바뀌었을 수 있습니다. 남은 매니페스트를 그대로 사용할지, 지우고 메타데이터 엔진에서 다시 스캔할지는 사용자만 판단할 수 있습니다. 그래서 오브젝트 스토리지에 남은 매니페스트를 정리하는 일(&lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt; 명령의 &lt;code class=&quot;notranslate&quot;&gt;--delete-manifest&lt;/code&gt;)은 사용자에게 맡겼습니다. Kubernetes에서는 볼륨이 삭제되면 매니페스트도 함께 지워집니다. 이 동작은 &lt;a href=&quot;#kubernetes-%EC%82%AC%EC%9A%A9%EC%84%B1---pvc-%EC%84%A4%EC%A0%95-%EB%AA%87-%EC%A4%84&quot;&gt;Kubernetes 사용성 - PVC 설정 몇 줄&lt;/a&gt; 절에서 설명합니다. 팔로워는 매니페스트를 내려받으면 그것이 자신이 스캔하려던 경로와 설정에서 나온 것인지 확인한 뒤 사용합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;매니페스트는 리더가 만들지만 시스템이 지우지는 않습니다. 언제 지워도 안전한지를 어느 피어도 혼자서는 알 수 없기 때문입니다. 늦게 합류한 팔로워는 매니페스트를 받아 가야 하고, 재시작한 리더는 이미 올라간 매니페스트를 다시 사용합니다. 한편 같은 경로라도 그사이 파일이 바뀌었을 수 있습니다. 남은 매니페스트를 그대로 사용할지, 지우고 메타데이터 엔진에서 다시 스캔할지는 사용자만 판단할 수 있습니다. 그래서 오브젝트 스토리지에 남은 매니페스트를 정리하는 일(&lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt; 명령의 &lt;code class=&quot;notranslate&quot;&gt;--delete-manifest&lt;/code&gt;)은 사용자에게 맡겼습니다. Kubernetes에서는 볼륨이 삭제되면 매니페스트도 함께 지워집니다. 이 동작은 &lt;a href=&quot;#pvc&quot;&gt;Kubernetes 사용성 - PVC 설정 몇 줄&lt;/a&gt; 절에서 설명합니다. 팔로워는 매니페스트를 내려받으면 그것이 자신이 스캔하려던 경로와 설정에서 나온 것인지 확인한 뒤 사용합니다.&lt;/p&gt;
         &lt;h2 dir=&quot;auto&quot;&gt;P2P 워밍업 실측 결과&lt;/h2&gt;
         &lt;p dir=&quot;auto&quot;&gt;P2P 워밍업이 실제로 트래픽과 시간을 줄였는지 두 시나리오로 측정했습니다. 첫 번째는 10개 노드가 한꺼번에 워밍업하는 경우(콜드 스타트)이고, 두 번째는 이미 워밍업이 끝난 클러스터에 11번째 노드가 새로 합류하는 경우(스케일아웃)입니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;모든 측정은 문제 ①에서 설명한 조건대로 피어당 오브젝트 스토리지 다운로드를 1,000Mbps(125MB/s)로 제한한 상태에서 진행했습니다. 기준선인 &lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;도 같은 조건입니다. 노드의 NIC는 10Gbps(1,250MB/s)이므로 LAN 대역폭이 스토리지 대역폭보다 열 배 넓습니다. 이 절에 나오는 시간 단축 배수는 이 조건에서 나온 값입니다. 스토리지 대역폭에 상한을 두지 않거나 LAN 대역폭이 좁은 환경이라면 배수는 달라집니다. 측정 환경은 다음과 같습니다.&lt;/p&gt;
@@ -282,6 +281,7 @@
         &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 11 &lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;, p2pcp, &lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt;의 데이터 흐름과 지표 비교&lt;/span&gt;&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;p2pcp는 오브젝트 스토리지 읽기를 79% 줄였습니다. 블록 목록을 얻기 위한 조회도 줄었지만 원본에서 조각을 읽을 때마다 파일을 다시 열면서 조회가 추가로 생기므로, 메타데이터 엔진이 조회를 처리한 시간은 &lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;와 같은 수준이었습니다. &lt;code class=&quot;notranslate&quot;&gt;p2p-warmup&lt;/code&gt;은 오브젝트 스토리지 읽기를 85% 줄이면서, 한 노드만 스캔하므로 메타데이터 엔진 조회도 &lt;code class=&quot;notranslate&quot;&gt;cp&lt;/code&gt;의 10분의 1로 낮췄습니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;이 표의 p2pcp 수치는 p2pcp 2.1.0에서 피어당 동시 전송 8, 원본 동시 읽기 1로 설정해 측정한 값입니다. 2026년 11월 현재 p2pcp도 원본 서버의 부담과 전체 완료 시간을 줄이기 위한 개선을 진행하고 있어, 이후 버전에서는 수치가 달라질 수 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span id=&quot;user-content-pvc&quot;&gt;&lt;/span&gt;&lt;/p&gt;
         &lt;h2 dir=&quot;auto&quot;&gt;Kubernetes 사용성 - PVC 설정 몇 줄&lt;/h2&gt;
         &lt;p dir=&quot;auto&quot;&gt;문제 ①과 ②를 아무리 잘 해결해도, 이를 Kubernetes에서 사용하려면 사용자가 할 일이 많았습니다. StatefulSet과 headless Service를 직접 작성해야 했고, 캐시 디렉터리를 호스트 경로로 잡아 모든 노드에서 같은 경로가 보이게 만들어야 했습니다. 그리고 이 모두를 실제 학습·서빙 워크로드와는 별도로 배포하고 운영해야 했습니다. 손이 많이 갈 뿐 아니라, 설정이 여러 리소스에 흩어져 있어 어느 하나만 어긋나도 워밍업이 동작하지 않았습니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;목표는 단순하게 정했습니다. PVC(PersistentVolumeClaim)에 설정 몇 가지를 작성하는 것만으로 워밍업이 적용되게 하는 것입니다. PVC는 Kubernetes에서 볼륨을 사용하는 표준적인 방식이자 JuiceFS를 사용하는 일반적인 방식이기 때문입니다. 사용자는 이미 JuiceFS CSI(Container Storage Interface) 드라이버가 만들어 주는 PVC로 볼륨을 마운트하고 있으므로, 새로운 리소스를 배울 필요 없이 익숙한 객체에 설정 몇 줄만 추가하면 됩니다. 실제 PVC는 다음과 같습니다.&lt;/p&gt;
@@ -335,7 +335,7 @@
       <title>FE News 26년 12월 소식을 전해드립니다.</title>
       <link>https://d2.naver.com/news/4996935</link>
       <guid>https://d2.naver.com/news/4996935</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -456,7 +456,7 @@
       <title>Jetpack Compose 기반 커스텀 3D 캐러셀 개발기</title>
       <link>https://d2.naver.com/helloworld/7426315</link>
       <guid>https://d2.naver.com/helloworld/7426315</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;Jetpack Compose(안드로이드의 선언형 UI 툴킷)로 가로로 넘기는 목록을 만들 때는 대부분 &lt;code class=&quot;notranslate&quot;&gt;LazyRow&lt;/code&gt;부터 떠올리실 겁니다. 그런데 최근 저희 팀에서 만든 화면 중에는 아무리 고민해도 &lt;code class=&quot;notranslate&quot;&gt;LazyRow&lt;/code&gt;로는 만들 수 없는 UI가 있었습니다. 이 글에서는 그 UI를 커스텀 3D 캐러셀로 직접 만든 경험을 소개하고, 그 과정에서 만난 다음 세 가지 이슈를 어떻게 풀었는지 정리합니다.&lt;/p&gt;
         &lt;ol dir=&quot;auto&quot;&gt;
@@ -1057,7 +1057,7 @@
       <title>운영자의 시간을 아끼는 AI 에이전트 2부 - MCP 부터 Agent 설계까지</title>
       <link>https://d2.naver.com/helloworld/5073599</link>
       <guid>https://d2.naver.com/helloworld/5073599</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1160,7 +1160,7 @@
       <title>운영자의 시간을 아끼는 AI 에이전트 1부 - RCA·Q&amp;A 운영 지식그래프</title>
       <link>https://d2.naver.com/helloworld/6934862</link>
       <guid>https://d2.naver.com/helloworld/6934862</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1259,7 +1259,7 @@
       <title>AI가 만든 결과를 그대로 믿고 계신가요?</title>
       <link>https://d2.naver.com/helloworld/5512498</link>
       <guid>https://d2.naver.com/helloworld/5512498</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1360,7 +1360,7 @@
       <title>OmniEvaluator: AI 모델과 에이전트를 위한 통합 평가 프레임워크</title>
       <link>https://d2.naver.com/helloworld/4331341</link>
       <guid>https://d2.naver.com/helloworld/4331341</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1459,7 +1459,7 @@
       <title>AI 신입사원을 뉴스 데이터 시니어로 키우는 레포, news-data</title>
       <link>https://d2.naver.com/helloworld/3284900</link>
       <guid>https://d2.naver.com/helloworld/3284900</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1559,7 +1559,7 @@
       <title>새벽 3시 54분, Agent가 먼저 분석하고 처리했습니다</title>
       <link>https://d2.naver.com/helloworld/1126768</link>
       <guid>https://d2.naver.com/helloworld/1126768</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1667,7 +1667,7 @@
       <title>뇌를 닮은 세컨드 브레인: 토큰 낭비 없는 RAG</title>
       <link>https://d2.naver.com/helloworld/5087915</link>
       <guid>https://d2.naver.com/helloworld/5087915</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1776,7 +1776,7 @@
       <title>GPU 노드 검증 자동화: 상시 점검부터 부하 검증까지</title>
       <link>https://d2.naver.com/helloworld/7131556</link>
       <guid>https://d2.naver.com/helloworld/7131556</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1880,7 +1880,7 @@
       <title>Spark 배치 파이프라인 Distributed Tracing 도입</title>
       <link>https://d2.naver.com/helloworld/2526679</link>
       <guid>https://d2.naver.com/helloworld/2526679</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1973,7 +1973,7 @@
       <title>온톨로지, 구축에서 활용까지. 질문이 답을 설계한다.</title>
       <link>https://d2.naver.com/helloworld/5037527</link>
       <guid>https://d2.naver.com/helloworld/5037527</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2097,7 +2097,7 @@
       <title>Devops Agent 리포트 오이데~ 평가 야호~</title>
       <link>https://d2.naver.com/helloworld/0118355</link>
       <guid>https://d2.naver.com/helloworld/0118355</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2190,7 +2190,7 @@
       <title>부족한 건 모델이 아니라 팀 문서였다: 팀 공유 지식층 Third Brain 구축기</title>
       <link>https://d2.naver.com/helloworld/2622882</link>
       <guid>https://d2.naver.com/helloworld/2622882</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2284,7 +2284,7 @@
       <title>Jetpack Compose 기반 커스텀 3D 캐러셀 개발기</title>
       <link>https://d2.naver.com/helloworld/2957037</link>
       <guid>https://d2.naver.com/helloworld/2957037</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2383,7 +2383,7 @@
       <title>컨테이너처럼 쓰고, VM처럼 격리하기 4편 - IB 네트워크와 로컬 NVMe, vCPU 배치, 베어메탈 대비 성능</title>
       <link>https://d2.naver.com/helloworld/5896967</link>
       <guid>https://d2.naver.com/helloworld/5896967</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;3편에서는 Fabric Manager가 NVLink로 묶어 주는 GPU 조합인 fabric partition(이하 &apos;파티션&apos;)을 DRA(동적 리소스 할당)로 할당하고 VM에 연결했습니다. 학습 작업을 실행하려면 GPU뿐 아니라 다른 서버와 IB(InfiniBand)로 통신할 NIC(network interface card), 모델과 데이터를 읽고 쓸 로컬 스토리지도 필요합니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;이 연재는 다음과 같이 구성됩니다.&lt;/p&gt;
@@ -2802,7 +2802,7 @@
       <title>컨테이너처럼 쓰고, VM처럼 격리하기 3편 - Fabric Manager 파티션과 DRA를 이용한 GPU 할당</title>
       <link>https://d2.naver.com/helloworld/6180316</link>
       <guid>https://d2.naver.com/helloworld/6180316</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;2편에서는 GPU를 vfio-pci에 바인딩해 VM에 연결하는 구조와 GPU 8장 VM의 부팅·메모리 구성을 살펴봤습니다. 이번 3편에서는 그 VM에 연결할 GPU를 어떻게 고르는지 다룹니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;이 연재는 다음과 같이 구성됩니다.&lt;/p&gt;
@@ -3142,7 +3142,7 @@
       <title>컨테이너처럼 쓰고, VM처럼 격리하기 2편 - GPU 패스스루 계층과 GPU 8장 VM의 부팅·메모리 구성</title>
       <link>https://d2.naver.com/helloworld/1376800</link>
       <guid>https://d2.naver.com/helloworld/1376800</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;1편에서는 Kata Containers(이하 &apos;kata&apos;)가 Pod마다 VM을 만들고 그 안에서 컨테이너를 실행하는 구조를 살펴봤습니다. 2편에서는 이 VM에 GPU를 연결합니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;이 연재는 다음과 같이 구성됩니다.&lt;/p&gt;
@@ -3363,7 +3363,7 @@
       <title>컨테이너처럼 쓰고, VM처럼 격리하기 1편 - 컨테이너와 VM의 차이, Kata Containers의 Pod 실행 구조</title>
       <link>https://d2.naver.com/helloworld/8055238</link>
       <guid>https://d2.naver.com/helloworld/8055238</guid>
-      <pubDate>Thu, 03 Dec 2026 17:01:00 GMT</pubDate>
+      <pubDate>Fri, 04 Dec 2026 22:18:47 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;GPU 서버 한 대를 여러 사용자가 함께 쓴다면 사용자의 작업을 어디까지 격리해야 할까요? 적어도 한 사용자의 컨테이너 탈출이 같은 서버에 있는 다른 사용자의 작업이나 GPU 접근으로 이어져서는 안 됩니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;Kubernetes 위에서 NVIDIA GPU 환경을 격리하면서 겪은 문제와 해결 방법을 네 편으로 나누어 정리했습니다.&lt;/p&gt;
