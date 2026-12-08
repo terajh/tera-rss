@@ -7,6 +7,19 @@
       "frontend"
     ],
     "specUrl": "https://stackoverflow.com/feeds/tag?tagnames=vue.js&sort=newest",
+    "title": "Can't import .glb file in Vue.js project",
+    "partialText": "<p>I'm trying to import .glb file in my Vue.js project so I can animate this object with Three.js. I'm trying to follow <a href=\"https://almighty.you/mixamo-three-js\" rel=\"nofollow noreferrer\">this mini tutorial</a>.</p>\n<p>This is the code of my Vue component:</p>\n<pre class=\"lang-html prettyprint-override\"><code>&lt;!-- https://almighty.you/mixamo-three-js --&gt;\n\n&lt;template&gt;\n\n&lt;/template&gt;\n&lt;script setup&gt;\nimport * as THREE from 'three';\nimport { AnimationMixer } from 'three';\nimport { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';\n\n\n\n\n\n\nconst scene = new THREE.Scene();\nconst camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);\nconst renderer = new THREE.WebGLRenderer();\nrenderer.setSize(window.innerWidth, window.innerHeight);\n\ndocument.body.appendChild(renderer.domElement);\n\n\n\nconst gltfLoader = new GLTFLoader();\n\n\n\n\nscene.add(gltf.scene);\nconst mixer = new AnimationMixer(gltf.scene);\nconsole.log(gltf.animations.map(clip =&gt; clip.name));\nconst wave = gltf.animations.find(clip =&gt; clip.name === 'Wave');\nif (wave) mixer.clipAction(wave).play();\nlet previous;\nrenderer.setAnimationLoop(now =&gt; {\n  const delta = previous === undefined ? 0 : (now - previous) / 1000;\n  previous = now;\n  mixer.update(Math.min(delta, 0.1));\n  renderer.render(scene, camera);\n});\n\n\n\n// const geometry = new THREE.BoxGeometry(1, 1, 1);\n// const material = new THREE.MeshBasicMaterial({ color: 0x00ff00 });\n// const cube = new THREE.Mesh(geometry, material);\n// scene.add(cube);\n\n\n\n\ncamera.position.z = 5;\n\n// renderer.setAnimationLoop(animate);\n// function animate(time) {\n//     cube.rotation.x = time / 2000;\n//     cube.rotation.y = time / 1000;\n//     renderer.render(scene, camera);\n// }\n&lt;/script&gt;\n</code></pre>\n<p>My dependencies are correctly installed, I tested with the THREE.BoxGeometry and worked.</p>\n<p>I think my problem is with that line:</p>\n<pre><code>const gltf = await gltfLoader.loadAsync(&quot;models/orbit.glb&quot;);\n</code></pre>\n<p>I tried many paths but didn't work.</p>\n<p>I have this folder structure: src &gt; models &gt; orbit.glb.</p>\n<p>The rest of files in their default configuration.</p>",
+    "date": "2026-12-07T21:37:08.000Z",
+    "url": "https://stackoverflow.com/questions/80020812/cant-import-glb-file-in-vue-js-project"
+  },
+  {
+    "publisherId": "so-tags",
+    "publisherName": "Stack Overflow Tags",
+    "specTitle": "Vue",
+    "categories": [
+      "frontend"
+    ],
+    "specUrl": "https://stackoverflow.com/feeds/tag?tagnames=vue.js&sort=newest",
     "title": "What does this filtering do in vue3 [closed]",
     "partialText": "<p>I got this code from a project we did at school a while ago, but i just can't seem to understand it, can someone help me? And what does computed do, what's the difference between <code>computed</code> and <code>watcheffect</code>?</p>\n<pre><code>const filteredProducts = computed(() =&gt; {\n  if (filter.value == &quot;&quot;) {\n    return products.value;\n  }\n  else {\n    return products.value.filter(p =&gt; p.getName().toLowerCase().includes(filter.value.toLowerCase()) || p.getDesc().toLowerCase().includes(filter.value.toLowerCase()));\n  }\n});\n</code></pre>",
     "date": "2026-12-02T08:34:32.000Z",
@@ -375,18 +388,5 @@
     "partialText": "<p>After trying the nuxt-buefy plugin with no successful outcome I tried adding buefy to nuxt using the plugin option. This gives me an server 500 error declaring</p>\n<p>'Cannot read properties of undefined (reading '$buefy')'</p>\n<p>It is a near fresh installation of nuxt.</p>\n<p>My plugins/buefy.ts file looks like so:</p>\n<pre><code>import Buefy from 'buefy'\nimport 'buefy/dist/css/buefy.css'\n\nexport default defineNuxtPlugin((nuxtApp) =&gt; {\n  nuxtApp.vueApp.use(Buefy, {})\n  nuxtApp.provide('buefy', Buefy)\n})\n</code></pre>\n<p>Has anyone had the same error?</p>\n<p>I have been at this trying different aproaches and nothing seems to work</p>",
     "date": "2026-03-06T10:30:49.000Z",
     "url": "https://stackoverflow.com/questions/79902206/buefy-3-0-4-and-nuxt-4-gives-me-cannot-read-properties-of-undefined-reading-b"
-  },
-  {
-    "publisherId": "so-tags",
-    "publisherName": "Stack Overflow Tags",
-    "specTitle": "Vue",
-    "categories": [
-      "frontend"
-    ],
-    "specUrl": "https://stackoverflow.com/feeds/tag?tagnames=vue.js&sort=newest",
-    "title": "How to make cookies work with axios and vue3-cookies?",
-    "partialText": "<p>I have successfully created a session-based, httpOnly-cookie stored authentification process between my Vue3 frontend and Spring Boot backend. Now, since the authentification cookie is httpOnly, I cant access it on the frontend (afaik). But the login backend gives back the user id (an integer) of the user who just logged in, which I store in a variable named <code>activeSession</code>, which I use in several <code>v-if</code>s. As long as I follow links on my site (proper <code>RouterLink</code>s), everything is fine. For example, I can visit <code>localhost/profile/1</code> via links no problem. However, when I <em>change</em> the address bar to e.g. <code>localhost/profile/2</code> and hit enter, <code>activeSession</code> is reset. I would like to avoid that.</p>\n<p>What I tried: My idea was cookies, and I successfully send a cookie containing the user id from the backend, and it IS being received according to the agent console, but I don't see it anywhere during frontent debugging. More specifically, whenever I debug into</p>\n<pre><code>const result = await axios.post(serverAddress + 'api/v1/auth/login', JSON.stringify(requestBody), {\n      headers: { 'content-type': 'application/json' },\n      withCredentials: true\n    }).then(response =&gt; response, reason =&gt; reason);\n    if (result instanceof Error) {\n      alert(result.toString());\n    }\n    else {\n      const r = result;\n      activeSession.value = +cookies.get('example.activeSession'); // + is an int cast\n      await router.push({ path: '/profile/'+activeSession.value });\n    }\n</code></pre>\n<p>the result does not contain the set-cookie header (a <em>feature</em> of axios, or so I have heard) and vue3-cookies doesn't sees it either. The session cookie is EXPLICITLY not httpOnly and visible in the response in the user agent. Cookie is also set when using Postman. This is my current CORS config in the backend:</p>\n<pre><code>        response.addHeader(&quot;Access-Control-Allow-Origin&quot;, origin);\n        response.setHeader(&quot;Access-Control-Allow-Methods&quot;, &quot;GET,POST&quot;);\n        response.setHeader(&quot;Access-Control-Allow-Credentials&quot;, &quot;true&quot;);\n        response.setHeader(&quot;Access-Control-Allow-Headers&quot;, &quot;content-type,set-cookie&quot;);\n</code></pre>\n<p><strong>How can I make the cookie-solution work?</strong></p>\n<p>I have read many SO posts with similar problems, but so far no solution has worked for me.</p>",
-    "date": "2026-03-04T17:22:21.000Z",
-    "url": "https://stackoverflow.com/questions/79901062/how-to-make-cookies-work-with-axios-and-vue3-cookies"
   }
 ]

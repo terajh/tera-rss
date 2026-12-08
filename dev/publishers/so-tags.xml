@@ -4,7 +4,86 @@
     <title>dev RSS - Stack Overflow Tags</title>
     <link>https://stackoverflow.com/</link>
     <description>Stack Overflow Tags RSS 피드</description>
-    <lastBuildDate>Sun, 06 Dec 2026 23:03:39 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 08 Dec 2026 04:42:17 GMT</lastBuildDate>
+    <item>
+      <title>Can&apos;t import .glb file in Vue.js project</title>
+      <link>https://stackoverflow.com/questions/80020812/cant-import-glb-file-in-vue-js-project</link>
+      <guid>https://stackoverflow.com/questions/80020812/cant-import-glb-file-in-vue-js-project</guid>
+      <pubDate>Mon, 07 Dec 2026 21:37:08 GMT</pubDate>
+      <content:encoded>
+        &lt;p&gt;I&apos;m trying to import .glb file in my Vue.js project so I can animate this object with Three.js. I&apos;m trying to follow &lt;a href=&quot;https://almighty.you/mixamo-three-js&quot; rel=&quot;nofollow noreferrer&quot;&gt;this mini tutorial&lt;/a&gt;.&lt;/p&gt;
+        &lt;p&gt;This is the code of my Vue component:&lt;/p&gt;
+        &lt;pre class=&quot;lang-html prettyprint-override&quot;&gt;&lt;code&gt;&amp;lt;!-- https://almighty.you/mixamo-three-js --&amp;gt;
+        
+        &amp;lt;template&amp;gt;
+        
+        &amp;lt;/template&amp;gt;
+        &amp;lt;script setup&amp;gt;
+        import * as THREE from &apos;three&apos;;
+        import { AnimationMixer } from &apos;three&apos;;
+        import { GLTFLoader } from &apos;three/addons/loaders/GLTFLoader.js&apos;;
+        
+        
+        
+        
+        
+        
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        
+        document.body.appendChild(renderer.domElement);
+        
+        
+        
+        const gltfLoader = new GLTFLoader();
+        
+        
+        
+        
+        scene.add(gltf.scene);
+        const mixer = new AnimationMixer(gltf.scene);
+        console.log(gltf.animations.map(clip =&amp;gt; clip.name));
+        const wave = gltf.animations.find(clip =&amp;gt; clip.name === &apos;Wave&apos;);
+        if (wave) mixer.clipAction(wave).play();
+        let previous;
+        renderer.setAnimationLoop(now =&amp;gt; {
+        const delta = previous === undefined ? 0 : (now - previous) / 1000;
+        previous = now;
+        mixer.update(Math.min(delta, 0.1));
+        renderer.render(scene, camera);
+        });
+        
+        
+        
+        // const geometry = new THREE.BoxGeometry(1, 1, 1);
+        // const material = new THREE.MeshBasicMaterial({ color: 0x00ff00 });
+        // const cube = new THREE.Mesh(geometry, material);
+        // scene.add(cube);
+        
+        
+        
+        
+        camera.position.z = 5;
+        
+        // renderer.setAnimationLoop(animate);
+        // function animate(time) {
+        //     cube.rotation.x = time / 2000;
+        //     cube.rotation.y = time / 1000;
+        //     renderer.render(scene, camera);
+        // }
+        &amp;lt;/script&amp;gt;
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;My dependencies are correctly installed, I tested with the THREE.BoxGeometry and worked.&lt;/p&gt;
+        &lt;p&gt;I think my problem is with that line:&lt;/p&gt;
+        &lt;pre&gt;&lt;code&gt;const gltf = await gltfLoader.loadAsync(&amp;quot;models/orbit.glb&amp;quot;);
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;I tried many paths but didn&apos;t work.&lt;/p&gt;
+        &lt;p&gt;I have this folder structure: src &amp;gt; models &amp;gt; orbit.glb.&lt;/p&gt;
+        &lt;p&gt;The rest of files in their default configuration.&lt;/p&gt;
+      </content:encoded>
+    </item>
     <item>
       <title>What does this filtering do in vue3 [closed]</title>
       <link>https://stackoverflow.com/questions/80019822/what-does-this-filtering-do-in-vue3</link>
@@ -1688,37 +1767,6 @@
         &lt;/code&gt;&lt;/pre&gt;
         &lt;p&gt;Has anyone had the same error?&lt;/p&gt;
         &lt;p&gt;I have been at this trying different aproaches and nothing seems to work&lt;/p&gt;
-      </content:encoded>
-    </item>
-    <item>
-      <title>How to make cookies work with axios and vue3-cookies?</title>
-      <link>https://stackoverflow.com/questions/79901062/how-to-make-cookies-work-with-axios-and-vue3-cookies</link>
-      <guid>https://stackoverflow.com/questions/79901062/how-to-make-cookies-work-with-axios-and-vue3-cookies</guid>
-      <pubDate>Wed, 04 Mar 2026 17:22:21 GMT</pubDate>
-      <content:encoded>
-        &lt;p&gt;I have successfully created a session-based, httpOnly-cookie stored authentification process between my Vue3 frontend and Spring Boot backend. Now, since the authentification cookie is httpOnly, I cant access it on the frontend (afaik). But the login backend gives back the user id (an integer) of the user who just logged in, which I store in a variable named &lt;code&gt;activeSession&lt;/code&gt;, which I use in several &lt;code&gt;v-if&lt;/code&gt;s. As long as I follow links on my site (proper &lt;code&gt;RouterLink&lt;/code&gt;s), everything is fine. For example, I can visit &lt;code&gt;localhost/profile/1&lt;/code&gt; via links no problem. However, when I &lt;em&gt;change&lt;/em&gt; the address bar to e.g. &lt;code&gt;localhost/profile/2&lt;/code&gt; and hit enter, &lt;code&gt;activeSession&lt;/code&gt; is reset. I would like to avoid that.&lt;/p&gt;
-        &lt;p&gt;What I tried: My idea was cookies, and I successfully send a cookie containing the user id from the backend, and it IS being received according to the agent console, but I don&apos;t see it anywhere during frontent debugging. More specifically, whenever I debug into&lt;/p&gt;
-        &lt;pre&gt;&lt;code&gt;const result = await axios.post(serverAddress + &apos;api/v1/auth/login&apos;, JSON.stringify(requestBody), {
-        headers: { &apos;content-type&apos;: &apos;application/json&apos; },
-        withCredentials: true
-        }).then(response =&amp;gt; response, reason =&amp;gt; reason);
-        if (result instanceof Error) {
-        alert(result.toString());
-        }
-        else {
-        const r = result;
-        activeSession.value = +cookies.get(&apos;example.activeSession&apos;); // + is an int cast
-        await router.push({ path: &apos;/profile/&apos;+activeSession.value });
-        }
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;the result does not contain the set-cookie header (a &lt;em&gt;feature&lt;/em&gt; of axios, or so I have heard) and vue3-cookies doesn&apos;t sees it either. The session cookie is EXPLICITLY not httpOnly and visible in the response in the user agent. Cookie is also set when using Postman. This is my current CORS config in the backend:&lt;/p&gt;
-        &lt;pre&gt;&lt;code&gt;        response.addHeader(&amp;quot;Access-Control-Allow-Origin&amp;quot;, origin);
-        response.setHeader(&amp;quot;Access-Control-Allow-Methods&amp;quot;, &amp;quot;GET,POST&amp;quot;);
-        response.setHeader(&amp;quot;Access-Control-Allow-Credentials&amp;quot;, &amp;quot;true&amp;quot;);
-        response.setHeader(&amp;quot;Access-Control-Allow-Headers&amp;quot;, &amp;quot;content-type,set-cookie&amp;quot;);
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;&lt;strong&gt;How can I make the cookie-solution work?&lt;/strong&gt;&lt;/p&gt;
-        &lt;p&gt;I have read many SO posts with similar problems, but so far no solution has worked for me.&lt;/p&gt;
       </content:encoded>
     </item>
   </channel>

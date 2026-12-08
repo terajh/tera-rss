@@ -4,12 +4,80 @@
     <title>dev RSS - Raymond Camden</title>
     <link>https://www.raymondcamden.com/</link>
     <description>Raymond Camden RSS 피드</description>
-    <lastBuildDate>Sun, 06 Dec 2026 23:03:44 GMT</lastBuildDate>
+    <lastBuildDate>Tue, 08 Dec 2026 04:42:17 GMT</lastBuildDate>
+    <item>
+      <title>Creating a New Streaming Movie Email Service</title>
+      <link>https://www.raymondcamden.com/2026/12/07/creating-a-new-streaming-movie-email-service</link>
+      <guid>https://www.raymondcamden.com/2026/12/07/creating-a-new-streaming-movie-email-service</guid>
+      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
+      <content:encoded>
+        &lt;p&gt;Last week I &lt;a href=&quot;https://www.raymondcamden.com/2026/12/02/building-my-own-new-on-streaming-movie-list&quot;&gt;blogged&lt;/a&gt; about a &amp;quot;new on streaming services&amp;quot; page I added to my blog. You can click that link to learn more about how I built it, or just look at my &lt;a href=&quot;/shows&quot;&gt;Shows&lt;/a&gt; page to see the end result. I made use of the &lt;em&gt;excellent&lt;/em&gt; &lt;a href=&quot;https://www.movieofthenight.com/about/api&quot;&gt;Movie of the Night&lt;/a&gt; API to create it. While that page serves as a great way to see what&apos;s available &lt;em&gt;now&lt;/em&gt;, I also wanted a preview of upcoming releases, and that&apos;s what I built next.&lt;/p&gt;
+        &lt;p&gt;As I mentioned in the previous post, the Movie of the Night service has a &lt;a href=&quot;https://docs.movieofthenight.com/resource/changes#get-changes&quot;&gt;Changes&lt;/a&gt; API that tells you what&apos;s changed on various streaming services. For my previous demo, I focused on items that were newly added. For my new service, I simply switched to upcoming items.&lt;/p&gt;
+        &lt;p&gt;Like, that&apos;s it, the only real change. Of course, I did do a bit more work. I had built that last serverless function in JavaScript, but changed this one to TypeScript as part of my goal of getting more comfortable with the language. The other change was to set it up as a Netlify scheduled function instead of a regular HTTP driven one. This mainly comes down to how I exported my config. It went from this:&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;export const config = {
+        path:&amp;quot;/api/streaming-movies&amp;quot;
+        }
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;To this:&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-ts&quot;&gt;export const config: Config = {
+        schedule: &apos;0 12 * * 0&apos;
+        };
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;That&apos;s a CRON schedule set for Sunday at 12PM UTC (which for me was 6AM).&lt;/p&gt;
+        &lt;p&gt;In my API call, I changed &lt;code&gt;change_type&lt;/code&gt; to &lt;code&gt;upcoming&lt;/code&gt;, but outside of that, nothing else changed there. I&apos;m still filtering to movies and a list of streaming services I&apos;m currently subscribed to.&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-ts&quot;&gt;const API_URL = &amp;quot;https://api.movieofthenight.com/v4/changes?country=us&amp;amp;change_type=upcoming&amp;amp;item_type=show&amp;amp;show_type=movie&amp;amp;catalogs=&amp;quot; + CATALOGS.join(&apos;,&apos;);
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;The next change was to filter to items set to be released in the next seven days:&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-ts&quot;&gt;const maxTimestamp = Date.now() + 7 * 24 * 60 * 60 * 1000;
+        
+        let filteredShows: UpcomingShow[] = data.changes.filter(change =&amp;gt; {
+        const numericTimestamp = Number(change.timestamp);
+        const timestamp = Number.isFinite(numericTimestamp)
+        ? numericTimestamp &amp;lt; 1e12 ? numericTimestamp * 1000 : numericTimestamp
+        : Date.parse(change.timestamp);
+        if (timestamp &amp;gt; maxTimestamp) return false;
+        if (seen.has(change.showId)) return false;
+        seen.add(change.showId);
+        return true;
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;I&apos;m a little bit unsure about that part as the docs don&apos;t say this is exactly when it&apos;s being released, but it seems to be working so far.&lt;/p&gt;
+        &lt;p&gt;That&apos;s the data changes, the next part involved creating an email for the serverless function. I decided to use &lt;a href=&quot;https://www.mailgun.com/&quot;&gt;Mailgun&lt;/a&gt; as their free tier would be easily within my limits. They have SDKs, but their REST API was simple enough so I just used that:&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-ts&quot;&gt;async function sendEmail(body:string) {
+        
+        const form = new FormData();
+        form.append(&apos;from&apos;, &apos;Mailgun Sandbox &amp;lt;postmaster@raymondcamden.mailgun.org&amp;gt;&apos;);
+        form.append(&apos;to&apos;, &apos;Raymond Camden &amp;lt;raymondcamden@gmail.com&amp;gt;&apos;);
+        form.append(&apos;subject&apos;, &apos;Upcoming Streaming Releases&apos;);
+        form.append(&apos;html&apos;, body);
+        
+        let req = await fetch(&apos;https://api.mailgun.net/v3/raymondcamden.mailgun.org/messages&apos;, {
+        method:&apos;POST&apos;,
+        headers: {
+        Authorization: &apos;Basic &apos; + Buffer.from(`api:${MGKEY}`).toString(&apos;base64&apos;)
+        },
+        body: form
+        });
+        
+        if(!req.ok) {
+        throw new Error(`Mailgun error ${req.status}: ${await req.text()}`);
+        }
+        
+        return;
+        }
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;The only real issue was that I had to go into Gmail and create a filter just for the email to not be sent to spam. I assume this is simply due to me being on the free tier, in their &amp;quot;sandbox&amp;quot;, and wouldn&apos;t be an issue at all with a paid account, but as I&apos;m cheap, it was worth the effort. Once I got that key, it was then a simple matter of creating the HTML email. I&apos;ve already got one that went out yesterday and you can see it below:&lt;/p&gt;
+        &lt;p&gt;
+        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/12/movie1.jpg&quot; loading=&quot;lazy&quot; alt=&quot;Email that my service created.&quot; class=&quot;imgborder imgcenter&quot;&gt;
+        &lt;/p&gt;
+        &lt;p&gt;By the way, what is right below the fold in the image above is &amp;quot;Batman: Knightfall Part 1&amp;quot;, which I&apos;ve been waiting to see so already this little service is making me happy!&lt;/p&gt;
+        &lt;p&gt;If you want to see the complete source of the function, it&apos;s up on my repo here: &lt;a href=&quot;https://github.com/cfjedimaster/raymondcamden2023/blob/main/netlify/functions/upcoming-streaming-movies/upcoming-streaming-movies.mts&quot;&gt;https://github.com/cfjedimaster/raymondcamden2023/blob/main/netlify/functions/upcoming-streaming-movies/upcoming-streaming-movies.mts&lt;/a&gt;&lt;/p&gt;
+      </content:encoded>
+    </item>
     <item>
       <title>Building My Own &quot;New On Streaming&quot; Movie List</title>
       <link>https://www.raymondcamden.com/2026/12/02/building-my-own-new-on-streaming-movie-list</link>
       <guid>https://www.raymondcamden.com/2026/12/02/building-my-own-new-on-streaming-movie-list</guid>
-      <pubDate>Sun, 06 Dec 2026 22:39:49 GMT</pubDate>
+      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;TLDR - If you want programmatic access to what&apos;s playing on streaming services, across the world, the &lt;a href=&quot;https://www.movieofthenight.com/about/api&quot;&gt;Movie of the Night&lt;/a&gt; API is an excellent service with an &lt;em&gt;incredibly&lt;/em&gt; generous &lt;a href=&quot;https://www.movieofthenight.com/about/api/pricing&quot;&gt;free tier&lt;/a&gt;. I used it to build my own personal &amp;quot;what&apos;s new&amp;quot; page &lt;a href=&quot;https://www.raymondcamden.com/shows&quot;&gt;here&lt;/a&gt;. Want the details? Keep reading.&lt;/p&gt;
         &lt;h2 id=&quot;the-problem&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#the-problem&quot;&gt;The Problem&lt;/a&gt;&lt;/h2&gt;
@@ -196,7 +264,7 @@
       <title>Using SearchApi to Feed my Need for Mashups</title>
       <link>https://www.raymondcamden.com/2026/11/30/using-searchapi-to-feed-my-need-for-mashups</link>
       <guid>https://www.raymondcamden.com/2026/11/30/using-searchapi-to-feed-my-need-for-mashups</guid>
-      <pubDate>Sun, 06 Dec 2026 22:39:49 GMT</pubDate>
+      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Probably around twenty years ago, I was walking around the house when a commercial on TV stopped me in my tracks. It was some dumb commercial for Coors and very much a typical beer commercial, but halfway through the ad the song morphed into another, and both songs played together. I didn&apos;t know it at the time, but it was an example of the mashup genre. As a genre, &lt;a href=&quot;https://en.wikipedia.org/wiki/Mashup_(music)&quot;&gt;mashups&lt;/a&gt; have been around since the late 60s so it definitely wasn&apos;t even new back then, but I&apos;ve been fascinated by them for quite some time. (If you&apos;re curious, this &lt;a href=&quot;https://bootiemashup.com/bootie-top-10-januaryfebruary-2016/dj-tripp-enjoy-the-sorry-justin-bieber-vs-depeche-mode-2/&quot;&gt;track&lt;/a&gt; is probably my favorite.)&lt;/p&gt;
         &lt;p&gt;While I love the genre, I don&apos;t really have a great way of keeping up with the latest releases. That&apos;s 100% my laziness of course, but I thought it might be a good way to use automation to bring me new tracks when I&apos;m in the mood. &lt;a href=&quot;https://www.searchapi.io/?utm_source=dev&amp;amp;utm_medium=ambassador&amp;amp;utm_campaign=raymondcamden.com&quot;&gt;SearchApi&lt;/a&gt; is an API provider that wraps multiple different search engines and sites and provides a programmatic way to get data. While they highlight wrapping Google search most prominently, their APIs cover a wealth of different services, including Amazon, Reddit, YouTube, TikTok and more.&lt;/p&gt;
@@ -785,7 +853,7 @@
       <title>My To Do - Replacing what Microsoft is Killing</title>
       <link>https://www.raymondcamden.com/2026/11/24/my-to-do-replacing-what-microsoft-is-killing</link>
       <guid>https://www.raymondcamden.com/2026/11/24/my-to-do-replacing-what-microsoft-is-killing</guid>
-      <pubDate>Sun, 06 Dec 2026 22:39:49 GMT</pubDate>
+      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Earlier this week I &lt;a href=&quot;https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya&quot;&gt;shared&lt;/a&gt; the bad news that Microsoft is killing off To Do, one of the best, simplest apps around. I built a simple &lt;a href=&quot;https://todoexport.netlify.app/&quot;&gt;export tool&lt;/a&gt; to let you get your existing To Dos in either JSON or HTML format. At the time, I hinted at a plan to replace the app, and today I&apos;m happy to share it.&lt;/p&gt;
         &lt;p&gt;&lt;a href=&quot;https://mytodo.raymondcamden.com/&quot;&gt;My To Do&lt;/a&gt; is a web application based &lt;em&gt;heavily&lt;/em&gt; on the UI and functionality of Microsoft&apos;s app. It&apos;s got a few lists built in, but then lets you add your own and create to dos to your heart&apos;s content. Functionality includes:&lt;/p&gt;
@@ -808,7 +876,7 @@
       <title>Links For You (11/22/26)</title>
       <link>https://www.raymondcamden.com/2026/11/22/links-for-you-112226</link>
       <guid>https://www.raymondcamden.com/2026/11/22/links-for-you-112226</guid>
-      <pubDate>Sun, 06 Dec 2026 22:39:49 GMT</pubDate>
+      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Happy Slaughter of the Turkeys week, or Thanksgiving if you will. I&apos;m usually pretty honest about what&apos;s going on with my life, good or bad, and with that in mind, the past few weeks, and some time before that, have been pretty bad. I&apos;m not going to go into why, but I will say it makes me so incredibly appreciative (and thankful of course), for the people around me. My friends, my family, and most of all my wife help keep sane. Well, relatively so. ;)&lt;/p&gt;
         &lt;p&gt;Here&apos;s some links for what will hopefully be a quiet week. Happy Thanksgiving!&lt;/p&gt;
@@ -837,7 +905,7 @@
       <title>Microsoft To Do fan? I&apos;ve got (bad) news for ya...</title>
       <link>https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya</link>
       <guid>https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya</guid>
-      <pubDate>Sun, 06 Dec 2026 22:39:49 GMT</pubDate>
+      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Yesterday it was announced that Microsoft was killing off one of it&apos;s best apps, To Do: &lt;a href=&quot;https://www.theverge.com/tech/1037558/microsoft-to-do-shutdown-planner&quot;&gt;&amp;quot;Microsoft is killing its great tasks app in favor of its worse tasks app&amp;quot;&lt;/a&gt;. This is a &lt;em&gt;real&lt;/em&gt; bummer as the app is easily one of the best I&apos;ve seen. Simple, clean, only does what it needs to do, and even as someone who is pro-AI, its one of the few apps that have resisted the urge to add AI just to add AI.&lt;/p&gt;
         &lt;p&gt;Obviously To Do apps are everywhere, and nearly every demo out there uses the same idea, but this one really clicked with me. I used it as a dumping ground for blog ideas, to help me remember things to do before I travel, and more. Honestly, it was less a task list really and more a way to remember things that didn&apos;t feel like they should be &apos;notes&apos;.&lt;/p&gt;
@@ -853,7 +921,7 @@
       <title>A Quick Demo of Gemini&apos;s Decisions API</title>
       <link>https://www.raymondcamden.com/2026/11/14/a-quick-demo-of-geminis-decisions-api</link>
       <guid>https://www.raymondcamden.com/2026/11/14/a-quick-demo-of-geminis-decisions-api</guid>
-      <pubDate>Sun, 06 Dec 2026 22:39:49 GMT</pubDate>
+      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Yesterday, Google formally released their new &lt;a href=&quot;https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/&quot;&gt;Decisions API&lt;/a&gt;, and it&apos;s a pretty important new addition to Gemini in general, so I thought I&apos;d share a quick introduction and demo to give you an idea of how it can be used. Of course, the first thing I need to do is explain what it is and why you should care.&lt;/p&gt;
         &lt;h2 id=&quot;decisions-api%3F&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#decisions-api%3F&quot;&gt;Decisions API?&lt;/a&gt;&lt;/h2&gt;
@@ -1096,7 +1164,7 @@
       <title>Porting My Bots to Netlify</title>
       <link>https://www.raymondcamden.com/2026/11/13/porting-my-bots-to-netlify</link>
       <guid>https://www.raymondcamden.com/2026/11/13/porting-my-bots-to-netlify</guid>
-      <pubDate>Sun, 06 Dec 2026 22:39:49 GMT</pubDate>
+      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;I&apos;ve got a number of &lt;a href=&quot;/bots&quot;&gt;bots&lt;/a&gt; I&apos;ve built for both fun and learning (well mostly fun), most of which were running on &lt;a href=&quot;https://pipedream.com&quot;&gt;Pipedream&lt;/a&gt;. Sadly, Pipedream is shutting down. I&apos;d naturally consider &lt;a href=&quot;https://val.town&quot;&gt;Val Town&lt;/a&gt; instead... but it&apos;s shutting down too. Yeah, wonderful times in tech these days, eh?&lt;/p&gt;
         &lt;p&gt;I was a bit unsure of what to do with them. Cloudflare has excellent serverless support and I knew I could move them there, but instead I decided to wrap them into my site here itself. I was hesitant to do so at first - these bots really aren&apos;t part of my blog - but given that they&apos;re tiny (just one file, ignoring any dependencies), I figured I&apos;d bring em home and run them here.&lt;/p&gt;
@@ -1342,7 +1410,7 @@
       <title>Migrating My Notes App to Supabase</title>
       <link>https://www.raymondcamden.com/2026/11/10/migrating-my-notes-app-to-supabase</link>
       <guid>https://www.raymondcamden.com/2026/11/10/migrating-my-notes-app-to-supabase</guid>
-      <pubDate>Sun, 06 Dec 2026 22:39:49 GMT</pubDate>
+      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Every now and then I put a service, API, framework, etc on my list of things to look at, and when I eventually get around to it, I wish I had made the time sooner. That&apos;s absolutely the case today. About two weeks ago I blogged about how I used &lt;a href=&quot;https://tinyjs.app/index.html&quot;&gt;TinyJS&lt;/a&gt; to build a desktop note application. This worked great and made use of a local SQLite database on the machine for storage. I was curious about how I&apos;d migrate this to a &amp;quot;real&amp;quot; network based storage system that could be used in multiple places and tied to a particular account. I asked my AI agent (in this case, Claude, which I tend to use for all of my ad hoc questions about stuff) if &lt;a href=&quot;https://supabase.com&quot;&gt;Supabase&lt;/a&gt; would be an appropriate solution for this, and the response I got impressed the heck out of me.&lt;/p&gt;
         &lt;p&gt;I knew Supabase was an online database system, and honestly, that&apos;s about all I knew. What I found out was it included a heck of a lot more. As just a high level overview, you get:&lt;/p&gt;
@@ -1420,7 +1488,7 @@
       <title>TIL - Postman and OAuth</title>
       <link>https://www.raymondcamden.com/2026/11/07/til-postman-and-oauth</link>
       <guid>https://www.raymondcamden.com/2026/11/07/til-postman-and-oauth</guid>
-      <pubDate>Sun, 06 Dec 2026 22:39:49 GMT</pubDate>
+      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;A few years back I shared two cool tips I learned about Postman (&lt;a href=&quot;https://www.raymondcamden.com/2024/05/22/dynamically-creating-variables-in-postman&quot;&gt;&amp;quot;Dynamically Creating Variables in Postman&amp;quot;&lt;/a&gt; and &lt;a href=&quot;https://www.raymondcamden.com/2024/05/24/creating-visualizations-in-postman&quot;&gt;&amp;quot;Creating Visualizations in Postman&amp;quot;&lt;/a&gt;). At the time, I noted that these were both well documented features in Postman and if I had bothered to actually spend some time in the docs, I would have known about those features already. Obviously after I wrote those posts I made the time to do that. Obviously... right?&lt;/p&gt;
         &lt;p&gt;Of course not. So what follows is something that probably most of you already know, but that I was really excited to discover today so if at least one person gets excited about this as well, then my job is done.&lt;/p&gt;
@@ -1481,730 +1549,6 @@
         &lt;p&gt;What&apos;s cool about this script is that while it runs every request, it&apos;s smart enough to check the expires value from the first call and only do the actual token request if you need.&lt;/p&gt;
         &lt;p&gt;Ok, I promise next week I&apos;ll actually spend some time looking through the Postman docs, as obviously there&apos;s a whole heck of a lot of good stuff in there I&apos;m missing out on. I hope this helps!&lt;/p&gt;
         &lt;p&gt;Photo by &lt;a href=&quot;https://unsplash.com/@tanyabarrow?utm_source=unsplash&amp;utm_medium=referral&amp;utm_content=creditCopyText&quot;&gt;T&lt;/a&gt; on &lt;a href=&quot;https://unsplash.com/photos/five-red-post-boxes-under-a-post-office-sign-Y_cazJRS7AM?utm_source=unsplash&amp;utm_medium=referral&amp;utm_content=creditCopyText&quot;&gt;Unsplash&lt;/a&gt;&lt;/p&gt;
-      </content:encoded>
-    </item>
-    <item>
-      <title>Getting Structured Data from Web Pages with AI and Re-usable Specs</title>
-      <link>https://www.raymondcamden.com/2026/11/05/getting-structured-data-from-web-pages-with-ai-and-re-usable-specs</link>
-      <guid>https://www.raymondcamden.com/2026/11/05/getting-structured-data-from-web-pages-with-ai-and-re-usable-specs</guid>
-      <pubDate>Sun, 06 Dec 2026 22:39:49 GMT</pubDate>
-      <content:encoded>
-        &lt;p&gt;As I say from time to time, every now and then I build something as a proof of concept and the result is... ok? I&apos;m not really sure if the idea actually made sense and if the final result is usable, but the exploration was interesting enough that I think it warrants sharing with you good people. That&apos;s what today&apos;s post is.&lt;/p&gt;
-        &lt;p&gt;This demo all began with a simple idea - how do you handle getting RSS like content from a site that doesn&apos;t actually have an RSS feed? This typically relies on looking at the page as data to be parsed.&lt;/p&gt;
-        &lt;p&gt;For a while now, there have been multiple good ways to turn a web page into structured data. As an example, &lt;a href=&quot;https://www.agentql.com/&quot;&gt;AgentQL&lt;/a&gt; lets use a GraphQL-like syntax to parse web pages. I blogged about it here: &lt;a href=&quot;https://www.raymondcamden.com/2025/07/16/extracting-data-from-web-pages-with-agentql-and-boxlang&quot;&gt;Extracting Data from Web Pages with AgentQL and BoxLang&lt;/a&gt;.&lt;/p&gt;
-        &lt;p&gt;Another way of handling this is via an API from &lt;a href=&quot;https://diffbot.com&quot;&gt;Diffbot&lt;/a&gt; - the &lt;a href=&quot;https://www.diffbot.com/docs/extract/list&quot;&gt;List API&lt;/a&gt;. This is focused on &amp;quot;list&amp;quot; type pages, so not so much a recipe but a page with a set of content, like a news homepage for example. The Diffbot team actually built a cool demo of this called &lt;a href=&quot;https://rss.diffbot.com/&quot;&gt;RSS Anything&lt;/a&gt;. To be honest, you (all of you) out there should be paying more attention to Diffbot in general - they&apos;ve got some &lt;em&gt;incredibly&lt;/em&gt; powerful APIs.&lt;/p&gt;
-        &lt;p&gt;And of course, you can tie a JSON schema to a call to a GenAI service as another route as well. I blogged about this using Gemini way back in 2024: &lt;a href=&quot;https://www.raymondcamden.com/2024/11/27/using-generative-ai-to-parse-web-pages-into-data&quot;&gt;Using Generative AI to Parse Web Pages into Data&lt;/a&gt;&lt;/p&gt;
-        &lt;p&gt;All of these solutions work well, although you should expect some work to get the right results, which is to be expected. However, all of these solutions also require a GenAI API call for each and every request. That can add up. Also, it can take time for your model to actually do the work.&lt;/p&gt;
-        &lt;p&gt;So given that - I investigated another approach:&lt;/p&gt;
-        &lt;ul&gt;
-        &lt;li&gt;Use GenAI to do a &amp;quot;scan&amp;quot; of the URL and attempt to discover the DOM elements that match to the list of data on the data.&lt;/li&gt;
-        &lt;li&gt;Turn those DOM elements into a simple JSON specification.&lt;/li&gt;
-        &lt;li&gt;Use a &amp;quot;dumb&amp;quot; simple script that can then hit the URL, apply the spec as a way to parse the content, and return structured data.&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;p&gt;In the above process, the first two steps there are &amp;quot;slow and expensive&amp;quot;, relatively, but only done one time. The final step should be pretty quick. There is an inherent drawback to this approach that if the site design changes it can break the spec, but in theory, you tie that to a process that regenerates the spec and run it again.&lt;/p&gt;
-        &lt;p&gt;As I said in the beginning, this turned out... OK I suppose. Let me share what I created.&lt;/p&gt;
-        &lt;h2 id=&quot;the-parser&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#the-parser&quot;&gt;The Parser&lt;/a&gt;&lt;/h2&gt;
-        &lt;p&gt;The first tool is &lt;code&gt;generate.mjs&lt;/code&gt;:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;import { GoogleGenAI } from &amp;quot;@google/genai&amp;quot;;
-        import { readFile } from &amp;quot;node:fs/promises&amp;quot;;
-        import { pathToFileURL } from &amp;quot;node:url&amp;quot;;
-        
-        const MODEL = &amp;quot;gemini-3.8-flash&amp;quot;;
-        const BROWSER_USER_AGENT =
-        &amp;quot;Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36&amp;quot;;
-        const DEFAULT_REQUIRED_FIELDS = [&amp;quot;title&amp;quot;, &amp;quot;link&amp;quot;, &amp;quot;date&amp;quot;];
-        const FIELD_SCHEMA = {
-        type: &amp;quot;object&amp;quot;,
-        properties: {
-        sel: { type: &amp;quot;string&amp;quot;, description: &amp;quot;Optional CSS selector relative to the item.&amp;quot; },
-        attr: { type: &amp;quot;string&amp;quot;, description: &amp;quot;Optional HTML attribute to read.&amp;quot; },
-        match: { type: &amp;quot;string&amp;quot;, description: &amp;quot;Optional JavaScript regular expression.&amp;quot; },
-        format: { type: &amp;quot;string&amp;quot;, description: &amp;quot;Output template for regex capture groups.&amp;quot; },
-        base: { type: &amp;quot;string&amp;quot;, description: &amp;quot;Optional URL prefix for root-relative values.&amp;quot; },
-        },
-        additionalProperties: false,
-        };
-        
-        export function buildSpecSchema(requiredFields = DEFAULT_REQUIRED_FIELDS) {
-        if (
-        !Array.isArray(requiredFields) ||
-        requiredFields.length === 0 ||
-        requiredFields.some((field) =&amp;gt; typeof field !== &amp;quot;string&amp;quot; || field.length === 0) ||
-        new Set(requiredFields).size !== requiredFields.length
-        ) {
-        throw new TypeError(&amp;quot;requiredFields must be a non-empty array of unique field names&amp;quot;);
-        }
-        
-        return {
-        type: &amp;quot;object&amp;quot;,
-        properties: {
-        error: { type: &amp;quot;string&amp;quot; },
-        item: { type: &amp;quot;string&amp;quot; },
-        dedupe: { type: &amp;quot;string&amp;quot; },
-        minItems: { type: &amp;quot;integer&amp;quot;, minimum: 1 },
-        fields: {
-        type: &amp;quot;object&amp;quot;,
-        properties: Object.fromEntries(requiredFields.map((field) =&amp;gt; [field, FIELD_SCHEMA])),
-        required: requiredFields,
-        additionalProperties: false,
-        },
-        },
-        anyOf: [
-        { required: [&amp;quot;error&amp;quot;] },
-        { required: [&amp;quot;item&amp;quot;, &amp;quot;dedupe&amp;quot;, &amp;quot;minItems&amp;quot;, &amp;quot;fields&amp;quot;] },
-        ],
-        additionalProperties: false,
-        };
-        }
-        
-        function renderPrompt(template, { requiredFields, url, html }) {
-        return template
-        .replace(&amp;quot;{{REQUIRED_FIELDS, e.g. title, link, date}}&amp;quot;, requiredFields.join(&amp;quot;, &amp;quot;))
-        .replace(&amp;quot;{{URL}}&amp;quot;, url)
-        .replace(&amp;quot;{{HTML}}&amp;quot;, html);
-        }
-        
-        export async function generateSpec(url, requiredFields = DEFAULT_REQUIRED_FIELDS) {
-        if (typeof url !== &amp;quot;string&amp;quot; || !url) {
-        throw new TypeError(&amp;quot;url must be a non-empty URL string&amp;quot;);
-        }
-        const parsedUrl = new URL(url);
-        if (![&amp;quot;http:&amp;quot;, &amp;quot;https:&amp;quot;].includes(parsedUrl.protocol)) {
-        throw new TypeError(&amp;quot;url must use HTTP or HTTPS&amp;quot;);
-        }
-        const responseJsonSchema = buildSpecSchema(requiredFields);
-        
-        const apiKey = process.env.GEMINI_API_KEY;
-        if (!apiKey) {
-        throw new Error(&amp;quot;GEMINI_API_KEY is missing from the process environment&amp;quot;);
-        }
-        const ai = new GoogleGenAI({ apiKey });
-        
-        const pageResponse = await fetch(parsedUrl, {
-        headers: { &amp;quot;User-Agent&amp;quot;: BROWSER_USER_AGENT },
-        });
-        if (!pageResponse.ok) {
-        throw new Error(
-        `Failed to fetch ${parsedUrl.href}: ${pageResponse.status} ${pageResponse.statusText}`,
-        );
-        }
-        const html = await pageResponse.text();
-        const template = await readFile(new URL(&amp;quot;./plan.md&amp;quot;, import.meta.url), &amp;quot;utf8&amp;quot;);
-        const prompt = renderPrompt(template, { requiredFields, url: parsedUrl.href, html });
-        
-        const result = await ai.models.generateContent({
-        model: MODEL,
-        contents: prompt,
-        config: {
-        responseMimeType: &amp;quot;application/json&amp;quot;,
-        responseJsonSchema,
-        },
-        });
-        const text = result.text;
-        if (!text) {
-        throw new Error(&amp;quot;Gemini API returned no generated JSON content&amp;quot;);
-        }
-        return JSON.parse(text);
-        }
-        
-        // CLI entry point
-        if (process.argv[1] &amp;amp;&amp;amp; import.meta.url === pathToFileURL(process.argv[1]).href) {
-        const [url] = process.argv.slice(2);
-        if (!url) {
-        console.error(&amp;quot;Please provide a URL. Usage: node generate.mjs &amp;lt;url&amp;gt;&amp;quot;);
-        process.exitCode = 1;
-        } else {
-        const spec = await generateSpec(url);
-        console.log(JSON.stringify(spec, null, 2));
-        }
-        }
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;It takes a URL at the CLI and then starts processing on it with &lt;code&gt;generateSpec&lt;/code&gt;. This function does a bit of error checking and then moves on to generating the schema. &lt;code&gt;buildSpecSchema&lt;/code&gt; is used to generate that JSON schema and it&apos;s what&apos;s eventually passed to Google&apos;s Gemini API. I built this script with my AI agent and honestly, this part feels a bit over-engineered, but it gives you an idea of what it&apos;s asking of the API when parsing.&lt;/p&gt;
-        &lt;p&gt;The function fetches the web page and grabs the text. It then reads &lt;code&gt;plan.md&lt;/code&gt; which is a template for the prompt:&lt;/p&gt;
-        &lt;pre&gt;&lt;code&gt;You generate extraction specs that a fixed interpreter will run against HTML pages
-        to turn a list of items (articles, products, posts) into structured records. You
-        do not write code. You output one JSON object and nothing else.
-        
-        ## Spec format
-        
-        {
-        &amp;quot;item&amp;quot;:     CSS selector matching each repeated item container,
-        &amp;quot;dedupe&amp;quot;:   name of the field used to drop duplicates (usually &amp;quot;link&amp;quot;),
-        &amp;quot;minItems&amp;quot;: minimum number of items a healthy page should yield,
-        &amp;quot;fields&amp;quot;: {
-        &amp;quot;&amp;lt;name&amp;gt;&amp;quot;: {
-        &amp;quot;sel&amp;quot;:    optional CSS selector, relative to the item; first match is used
-        (omit to use the item element itself),
-        &amp;quot;attr&amp;quot;:   optional attribute to read; omit to read the element&apos;s text,
-        &amp;quot;match&amp;quot;:  optional JavaScript regex with capture groups, applied to the value,
-        &amp;quot;format&amp;quot;: output template for the regex groups, e.g. &amp;quot;$1-$2-$3&amp;quot;
-        (required if &amp;quot;match&amp;quot; is present),
-        &amp;quot;base&amp;quot;:   optional URL prefix, prepended when the value starts with &amp;quot;/&amp;quot;
-        }
-        }
-        }
-        
-        The interpreter normalizes whitespace, takes the first match of &amp;quot;sel&amp;quot;, and returns
-        an empty string when something is not found. It supports nothing beyond this format.
-        
-        ## Required fields
-        
-        Produce these fields: {{REQUIRED_FIELDS, e.g. title, link, date}}.
-        
-        ## Rules
-        
-        1. Selectors must match the HTML I give you. Do not guess at class names or
-        attributes that do not appear in it.
-        2. Prefer stable hooks over styling hooks: data-* attributes, semantic elements,
-        and URL patterns beat generated or layout-specific class names.
-        3. &amp;quot;item&amp;quot; must select exactly one element per distinct item, not the page&apos;s
-        navigation, footers, or ad modules. If the same item appears in several
-        modules, that is fine because &amp;quot;dedupe&amp;quot; handles it.
-        4. If a field is not present as text or an attribute but is encoded elsewhere
-        (for example a date inside the URL path), extract it with &amp;quot;match&amp;quot;/&amp;quot;format&amp;quot;
-        from the attribute that contains it.
-        5. Keep regexes simple and anchored to literal context, with no nested
-        quantifiers, to keep them fast.
-        6. Set &amp;quot;minItems&amp;quot; to roughly half the number of items you can identify in the
-        sample, so it flags a broken page without being brittle.
-        7. Do not invent fields I did not ask for.
-        
-        ## Output
-        
-        Return only the JSON object, with no markdown fences and no commentary.
-        If the page has no repeated item list that can satisfy the required fields,
-        return {&amp;quot;error&amp;quot;: &amp;quot;&amp;lt;one-sentence reason&amp;gt;&amp;quot;}.
-        
-        ## Page
-        
-        URL: {{URL}}
-        
-        HTML:
-        {{HTML}}
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;That itself is also updated (see &lt;code&gt;renderPrompt&lt;/code&gt;) and finally it&apos;s passed to Gemini. Whew. So how well did it work?&lt;/p&gt;
-        &lt;p&gt;I first tried CNN, and it worked mostly ok:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-json&quot;&gt;{
-        &amp;quot;item&amp;quot;: &amp;quot;li[data-open-link]&amp;quot;,
-        &amp;quot;dedupe&amp;quot;: &amp;quot;link&amp;quot;,
-        &amp;quot;minItems&amp;quot;: 10,
-        &amp;quot;fields&amp;quot;: {
-        &amp;quot;title&amp;quot;: { &amp;quot;sel&amp;quot;: &amp;quot;.container__headline-text&amp;quot; },
-        &amp;quot;link&amp;quot;: { &amp;quot;attr&amp;quot;: &amp;quot;data-open-link&amp;quot;, &amp;quot;base&amp;quot;: &amp;quot;https://www.cnn.com&amp;quot; },
-        &amp;quot;date&amp;quot;: {
-        &amp;quot;attr&amp;quot;: &amp;quot;data-open-link&amp;quot;,
-        &amp;quot;match&amp;quot;: &amp;quot;/(\\d{4})/(\\d{2})/(\\d{2})/&amp;quot;,
-        &amp;quot;format&amp;quot;: &amp;quot;$1-$2-$3&amp;quot;
-        }
-        }
-        }
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;You&apos;ll notice it has values for date, but it&apos;s never able to get dates as CNN doesn&apos;t actually have dates by all of their stories.&lt;/p&gt;
-        &lt;p&gt;My blog, which has a proper RSS feed of course, returned:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-json&quot;&gt;{
-        &amp;quot;item&amp;quot;: &amp;quot;article.post-card&amp;quot;,
-        &amp;quot;dedupe&amp;quot;: &amp;quot;link&amp;quot;,
-        &amp;quot;minItems&amp;quot;: 3,
-        &amp;quot;fields&amp;quot;: {
-        &amp;quot;title&amp;quot;: {
-        &amp;quot;sel&amp;quot;: &amp;quot;h2 a&amp;quot;
-        },
-        &amp;quot;link&amp;quot;: {
-        &amp;quot;sel&amp;quot;: &amp;quot;h2 a&amp;quot;,
-        &amp;quot;attr&amp;quot;: &amp;quot;href&amp;quot;,
-        &amp;quot;base&amp;quot;: &amp;quot;https://www.raymondcamden.com&amp;quot;
-        },
-        &amp;quot;date&amp;quot;: {
-        &amp;quot;sel&amp;quot;: &amp;quot;time&amp;quot;,
-        &amp;quot;attr&amp;quot;: &amp;quot;datetime&amp;quot;
-        }
-        }
-        }
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;And as a third example, I parsed the GitHub page showing &lt;a href=&quot;https://github.com/cfjedimaster?tab=repositories&quot;&gt;my repos&lt;/a&gt; (which GitHub has APIs for and such, so definitely not needed), and got this:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-json&quot;&gt;{
-        &amp;quot;item&amp;quot;: &amp;quot;li[itemprop=\&amp;quot;owns\&amp;quot;]&amp;quot;,
-        &amp;quot;dedupe&amp;quot;: &amp;quot;link&amp;quot;,
-        &amp;quot;minItems&amp;quot;: 15,
-        &amp;quot;fields&amp;quot;: {
-        &amp;quot;title&amp;quot;: {
-        &amp;quot;sel&amp;quot;: &amp;quot;a[itemprop=\&amp;quot;name codeRepository\&amp;quot;]&amp;quot;
-        },
-        &amp;quot;link&amp;quot;: {
-        &amp;quot;sel&amp;quot;: &amp;quot;a[itemprop=\&amp;quot;name codeRepository\&amp;quot;]&amp;quot;,
-        &amp;quot;attr&amp;quot;: &amp;quot;href&amp;quot;,
-        &amp;quot;base&amp;quot;: &amp;quot;https://github.com&amp;quot;
-        },
-        &amp;quot;date&amp;quot;: {
-        &amp;quot;sel&amp;quot;: &amp;quot;relative-time&amp;quot;,
-        &amp;quot;attr&amp;quot;: &amp;quot;datetime&amp;quot;
-        }
-        }
-        }
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;h2 id=&quot;the-data-scraper&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#the-data-scraper&quot;&gt;The Data Scraper&lt;/a&gt;&lt;/h2&gt;
-        &lt;p&gt;Ok, so as I mentioned, the next part is just &amp;quot;dumb&amp;quot; parsing. My script is called &lt;code&gt;extract.mjs&lt;/code&gt;:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;// Usage: node extract.mjs cnn.spec.json https://example.com/
-        // Requires: npm install cheerio   (Node 18+ for global fetch)
-        import * as cheerio from &amp;quot;cheerio&amp;quot;;
-        import { readFile } from &amp;quot;node:fs/promises&amp;quot;;
-        
-        const BROWSER_USER_AGENT =
-        &amp;quot;Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36&amp;quot;;
-        
-        function readField($el, f) {
-        const $t = f.sel ? $el.find(f.sel).first() : $el;
-        let v = f.attr ? $t.attr(f.attr) : $t.text();
-        v = (v ?? &amp;quot;&amp;quot;).replace(/\s+/g, &amp;quot; &amp;quot;).trim();
-        if (f.match) {
-        const m = v.match(new RegExp(f.match));
-        v = m &amp;amp;&amp;amp; f.format ? f.format.replace(/\$(\d)/g, (_, i) =&amp;gt; m[i] ?? &amp;quot;&amp;quot;) : &amp;quot;&amp;quot;;
-        }
-        if (f.base &amp;amp;&amp;amp; v.startsWith(&amp;quot;/&amp;quot;)) v = f.base + v;
-        return v;
-        }
-        
-        export function extract(html, spec) {
-        const $ = cheerio.load(html);
-        const seen = new Set();
-        const items = [];
-        $(spec.item).each((_, el) =&amp;gt; {
-        const row = {};
-        for (const [name, f] of Object.entries(spec.fields)) row[name] = readField($(el), f);
-        const key = row[spec.dedupe ?? &amp;quot;link&amp;quot;];
-        if (!key || seen.has(key)) return;
-        seen.add(key);
-        items.push(row);
-        });
-        return items;
-        }
-        
-        // The cheap check that decides whether the agent needs to regenerate the spec.
-        export function check(items, spec) {
-        if (items.length &amp;lt; (spec.minItems ?? 1)) return false;
-        const complete = items.filter((r) =&amp;gt; Object.values(r).every(Boolean));
-        /*
-        console.log(&apos;complete&apos;, complete.length);
-        return complete.length / items.length &amp;gt;= 0.9;
-        So the original logic was - most of the results need to be complete - i&apos;d say
-        as long as complete &amp;gt;= minItems, we are ok
-        */
-        return complete.length &amp;gt;= (spec.minItems ?? 1);
-        }
-        
-        if (import.meta.url === `file://${process.argv[1]}`) {
-        const [specPath, url] = process.argv.slice(2);
-        if (!specPath || !url) {
-        console.error(&amp;quot;Usage: node extract.mjs &amp;lt;spec-path&amp;gt; &amp;lt;url&amp;gt;&amp;quot;);
-        process.exit(1);
-        }
-        
-        const spec = JSON.parse(await readFile(specPath, &amp;quot;utf8&amp;quot;));
-        const response = await fetch(url, {
-        headers: { &amp;quot;User-Agent&amp;quot;: BROWSER_USER_AGENT },
-        });
-        if (!response.ok) {
-        throw new Error(`Failed to fetch ${url}: ${response.status} ${response.statusText}`);
-        }
-        const html = await response.text();
-        const items = extract(html, spec);
-        console.log(JSON.stringify(items, null, 2));
-        if (!check(items, spec)) {
-        console.error(&amp;quot;SANITY CHECK FAILED: spec likely needs regenerating&amp;quot;);
-        process.exit(1);
-        }
-        }
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;Basically - grab the bits and use &lt;a href=&quot;https://www.npmjs.com/package/cheerio&quot;&gt;Cheerio&lt;/a&gt; to parse it using the selectors from the specification JSON.&lt;/p&gt;
-        &lt;p&gt;How well did it work? First is CNN. I was wrong in terms of dates - sometimes it &lt;em&gt;did&lt;/em&gt; find it. Also, the result set was &lt;em&gt;huge&lt;/em&gt;, but from what I can see, accurate. I removed some from the output below just to keep things sane:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-json&quot;&gt;[
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;CNN Headlines&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/watch&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Watch CNN’s coverage and analysis after historic election&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/watch/cnn-stream&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;CNN’s John King listens to voters’ reactions to midterm results&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/videos/title-2599145?episode=2599155&amp;amp;source=subwall:vod:episode-2599155&amp;amp;iid=related-embed_streaming-now&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;And for everyone asking: the polls were right&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/videos/title-2572883?episode=2601600&amp;amp;source=subwall:vod:episode-2601600&amp;amp;iid=related-embed_streaming-now&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Your phone is now a casino. What’s it doing to your brain?&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/videos/title-2585292?episode=2585332&amp;amp;source=subwall:vod:episode-2585332&amp;amp;iid=related-embed_streaming-now&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Interactive Q&amp;amp;A: What does the blue wave mean?&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/videos/title-2586772?episode=2586791&amp;amp;source=subwall:vod:episode-2586791&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;What Democrats can now do to stop Trump&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/videos/title-2573118?episode=2601417&amp;amp;source=subwall:vod:episode-2601417&amp;amp;iid=related-embed_streaming-now&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Democrats to have their largest House majority since the 2008 election&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/05/politics/live-news/midterm-election-congress&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Republicans quickly turn against Pete Hegseth after midterms rout&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/pete-hegseth-impeachment-trump&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Democratic socialist Nithya Raman will defeat Karen Bass in LA mayor’s race, CNN projects&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/05/politics/nithya-raman-los-angeles-mayor-karen-bass&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;El-Sayed on Vice President Vance&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/el-sayed-vance-trump-midterm-loss-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;19-year-old unseats longtime Republican lawmaker&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/05/politics/video/19-year-old-wins-seat-in-massachusetts-state-house-ldn-digvid-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Ted Cruz on GOP’s midterm losses&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/05/politics/video/ted-cruz-podcast-reaction-midterm-election-vrtc-ldn-digvid&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Why Alaska Senate race could take a while&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/05/politics/video/why-the-alaska-senate-race-could-take-a-while-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Mamdani reacts to El-Sayed win&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/05/politics/video/mamdani-on-el-sayed-win-ldn-digvid-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Voters disappointed with Congress, says DeSantis&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/05/politics/video/desantis-says-voters-were-disappointed-with-congresss-productivity-digvid-vrtc-hnk&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Sen. Kelly: ‘Hegseth has been a disaster’&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/05/world/video/how-democrats-plan-to-end-the-war-in-iran-in-january-hnk-dig-vid-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Is the MAGA era over?&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/trump-maga-era-after-midterm-elections-digvid-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;What’s next in Mississippi?&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/dispatch-from-mississippi-vv&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Mamdani on Americans rebuking Trump admin&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/05/politics/video/mamdani-on-americans-rebuking-trump-administration-midterms-digvid-vrtc-hnk&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Sen.-elect Annie Andrews joins CNN after big win&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/05/politics/video/people-are-tired-sen-elect-annie-andrews-joins-cnn-after-big-win-hnk-digvid-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;‘Woke is so back’: The internet buzzes with memes after blue wave&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/05/politics/video/woke-is-so-back-the-internet-buzzes-with-memes-after-blue-wave-digvid-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Bryon Donalds says GOP must focus on lowering costs&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/05/politics/video/florida-governor-elect-says-gop-must-focus-on-lowering-costs-digvid-vrtc-hnk&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;KLB will be governor where her ancestors were enslaved&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/keisha-lance-bottoms-governor-ancestors-enslaved-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;MAGA accepts election losses, but not happily&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/midterms-maga-media-reaction-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Jeffries, Schumer team up&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/democrats-jeffries-schumer-agenda-trump-manu-raju-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Talarico says he is ready to work with Trump&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/border-security-democrat-james-talarico-erin-burnett-vrtc-digvid&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Blue wave hits South Carolina&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/blue-wave-democrats-south-carolina-annie-andrews-darline-graham-midterms-cmm-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Raskin and Crenshaw clash&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/raskin-and-crenshaw-midterms-impeachment-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Trump talks ballroom after election&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/trump-ballroom-construction-election-shellacking-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;DeSantis: ‘Close to an extinction level event’&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/fl-gov-desantis-calls-midterm-results-close-to-an-extinction-level-event-for-the-gop&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;The last time Dems won Kansas&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/no-booze-no-rain-and-the-great-depression-the-last-time-dems-won-in-kansas-digvid-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Hakeem Jeffries on Dems’ win&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/jeffries-press-conference-massive-win-digvid&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Trump speaks after GOP losses&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/trump-ballroom-construction-democrats-win-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Jeffries on blue wave and MAGA&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/jeffries-says-ending-iran-war-will-be-top-of-house-democrats-agenda&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Politico cold calls Trump&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/politico-phone-call-donald-trump-midterm-election-vrtc-ldn-digvid&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Dems celebrate gains in speeches&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/democrats-historic-wins-celebration-speech-digvid-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Texans revel in state’s flip to blue&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/texans-go-honking-to-celebrate-state-turning-blue&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Midterms bring historic firsts&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.cnn.com/2026/11/04/politics/video/candidates-who-made-history-digvid-vrtc&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-04&amp;quot;
-        }
-        ]
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;Next, my blog, which again doesn&apos;t &lt;em&gt;need&lt;/em&gt; this, but was a useful test:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-json&quot;&gt;[
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Links For You (11/1/26)&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.raymondcamden.com/2026/11/01/links-for-you-11126&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-01&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Generating PDF Invoices from Word Templates with officeParser&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.raymondcamden.com/2026/10/27/generating-pdf-invoices-from-word-templates-with-officeparser&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-10-27&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Building the Unicorn-themed app of my dreams with TinyJS&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.raymondcamden.com/2026/10/23/building-the-unicorn-themed-app-of-my-dreams-with-tinyjs&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-10-23&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Adding a PDF Display to Eleventy&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.raymondcamden.com/2026/10/21/adding-a-pdf-display-to-eleventy&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-10-21&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Links For You (10/19/26)&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.raymondcamden.com/2026/10/19/links-for-you-101926&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-10-19&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;Generating PDFs from Word Templates with officeParser&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://www.raymondcamden.com/2026/10/17/generating-pdfs-from-word-templates-with-officeparser&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-10-17&amp;quot;
-        }
-        ]
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;And finally, my list of repos:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-json&quot;&gt;[
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;cfjedimaster&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/cfjedimaster&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-05T04:14:28Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;myfamilyallowance&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/myfamilyallowance&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-03T15:15:33Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;raymondcamden2023&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/raymondcamden2023&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-11-02T19:30:22Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;webdemos&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/webdemos&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-10-27T15:35:23Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;tinyjsdemos&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/tinyjsdemos&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-10-23T14:36:34Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;typescript-stuff&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/typescript-stuff&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-10-02T17:29:36Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;boxlang-mega-samples&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/boxlang-mega-samples&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-09-04T15:18:14Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;precipradar&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/precipradar&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-08-31T18:42:45Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;lego-screensaver&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/lego-screensaver&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-08-24T21:11:42Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;cursor_python_sdk_cli_demo&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/cursor_python_sdk_cli_demo&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-08-22T16:44:41Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;gemini-ai-preso&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/gemini-ai-preso&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-08-13T18:48:45Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;file-preview&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/file-preview&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-08-12T17:59:01Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;doc_qa&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/doc_qa&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-08-08T22:03:37Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;awesome-public-real-time-datasets&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/awesome-public-real-time-datasets&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-07-28T14:50:23Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;iwatchwatches&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/iwatchwatches&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-07-24T16:18:49Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;oh-shit-the-sun&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/oh-shit-the-sun&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-07-20T21:54:35Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;async-preso&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/async-preso&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-07-16T21:53:18Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;pythondemos&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/pythondemos&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-06-22T17:18:55Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;hermes-agent&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/hermes-agent&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-06-10T18:10:43Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;General-Pipedream-Stuff&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/General-Pipedream-Stuff&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-05-13T21:44:53Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;vite-stuff&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/vite-stuff&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-04-30T14:54:17Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;astro-tests&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/astro-tests&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-03-23T13:31:40Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;astrodocs&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/astrodocs&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-03-23T06:58:38Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;intl-is-your-superhero&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/intl-is-your-superhero&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-03-09T19:50:39Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;coldfusion-social-wrappers&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/coldfusion-social-wrappers&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-02-27T16:20:40Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;ai-testingzone&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/ai-testingzone&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-02-09T21:01:42Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;populate-data-into-webflow-cms&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/populate-data-into-webflow-cms&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-02-02T15:49:46Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;writing&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/writing&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-01-23T14:53:05Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;personalsit.es&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/personalsit.es&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-01-16T14:28:53Z&amp;quot;
-        },
-        {
-        &amp;quot;title&amp;quot;: &amp;quot;js-webflow-api&amp;quot;,
-        &amp;quot;link&amp;quot;: &amp;quot;https://github.com/cfjedimaster/js-webflow-api&amp;quot;,
-        &amp;quot;date&amp;quot;: &amp;quot;2026-01-08T21:27:07Z&amp;quot;
-        }
-        ]
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;There ya go. If you want to try this yourself, you can grab the code here: &lt;a href=&quot;https://github.com/cfjedimaster/ai-testingzone/tree/main/rsstest&quot;&gt;https://github.com/cfjedimaster/ai-testingzone/tree/main/rsstest&lt;/a&gt;. You will need to provide your own key of course.&lt;/p&gt;
-        &lt;p&gt;Before I leave, I do want to touch on what I think is an important aspect of this particular demo, and that is I think it&apos;s sensible to think of cases where you can use AI to build a tool to let you &lt;em&gt;not&lt;/em&gt; use AI in the future. A topic I wrote about earlier this year: &lt;a href=&quot;https://www.raymondcamden.com/2026/06/22/use-ai-to-not-use-ai-as-much&quot;&gt;Use AI to not use AI (as much)&lt;/a&gt;&lt;/p&gt;
       </content:encoded>
     </item>
   </channel>
