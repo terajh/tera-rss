@@ -4,12 +4,143 @@
     <title>dev RSS - Raymond Camden</title>
     <link>https://www.raymondcamden.com/</link>
     <description>Raymond Camden RSS 피드</description>
-    <lastBuildDate>Tue, 08 Dec 2026 04:42:17 GMT</lastBuildDate>
+    <lastBuildDate>Wed, 09 Dec 2026 01:39:38 GMT</lastBuildDate>
+    <item>
+      <title>Supporting Zip Files in Eleventy</title>
+      <link>https://www.raymondcamden.com/2026/12/08/supporting-zip-files-in-eleventy</link>
+      <guid>https://www.raymondcamden.com/2026/12/08/supporting-zip-files-in-eleventy</guid>
+      <pubDate>Wed, 09 Dec 2026 01:15:43 GMT</pubDate>
+      <content:encoded>
+        &lt;p&gt;As I go through my list of blog ideas in my (soon to pass) Microsoft To Do app, I came across this line item from &lt;em&gt;way&lt;/em&gt; back in June of 2022: &amp;quot;Add support for .zip to Eleventy&amp;quot;. With things being incredibly slow this week, I thought it would be a good time to tackle that idea and take it off the list. Before getting into any code, it&apos;s important to understand what exactly I&apos;m talking about here.&lt;/p&gt;
+        &lt;p&gt;Eleventy is incredibly flexible and configurable. By default, zip files aren&apos;t recognized by the tool and will be ignored, but if you simply want to copy them out to your build so they&apos;re accessible, it&apos;s as trivial as:&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;eleventyConfig.addPassthroughCopy({
+        &apos;src/zips&apos;: &apos;zips&apos;
+        });
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;This would live in your &lt;code&gt;eleventy.config.js&lt;/code&gt; file and would copy all files in &lt;code&gt;src/zips&lt;/code&gt; to a &lt;code&gt;zips&lt;/code&gt; folder in your output. But what if wanted to do a bit more that? We could also provide data access to our zips.&lt;/p&gt;
+        &lt;p&gt;Given the &lt;a href=&quot;https://www.11ty.dev/docs/data-custom/&quot;&gt;&lt;code&gt;addDataExtension&lt;/code&gt;&lt;/a&gt; API, you can instruct Eleventy on how to handle custom file extensions in your data directory. This supports any kind of file - text or binary based. In my case, I want to take zip files and transform them into objects containing the file name, file size, and a list of zip contents that also includes a name and size value (and for the heck of it, whether or not a zip entry is a file or directory). I added &lt;a href=&quot;https://www.npmjs.com/package/node-stream-zip&quot;&gt;&lt;code&gt;node-stream-zip&lt;/code&gt;&lt;/a&gt; to my project and added support like so:&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;eleventyConfig.addDataExtension(&apos;zip&apos;, {
+        parser: async (file) =&amp;gt; {
+        let zip = new StreamZip.async({ file });
+        let list = Object.values(await zip.entries()).map(z =&amp;gt; {
+        return {
+        name: z.name, 
+        size: z.size, 
+        isDirectory: z.isDirectory
+        }  
+        });
+        
+        await zip.close();
+        let { size } = await stat(file);
+        return {
+        list,
+        file: path.basename(file), 
+        size: prettyBytes(size)
+        };
+        },
+        
+        // Using `read: false` changes the parser argument to
+        // a file path instead of file contents.
+        read: false,
+        });
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;As an aside, the &lt;code&gt;prettyBytes&lt;/code&gt; call there comes from the &lt;a href=&quot;https://www.npmjs.com/package/pretty-bytes&quot;&gt;pretty-bytes&lt;/a&gt; NPM package. It turns raw byte counts into a more human readable forms.&lt;/p&gt;
+        &lt;p&gt;Alright, so given this, and a few zips I dragged into my data folder, I whipped up a web page designed as if it came directly from 1995 and did not pass Go:&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-html&quot;&gt;&amp;lt;style&amp;gt;
+        li {
+        padding-bottom: 0.25rem;
+        }
+        &amp;lt;/style&amp;gt;
+        
+        &amp;lt;h2&amp;gt;Zip Archive&amp;lt;/h2&amp;gt;
+        
+        &amp;lt;ul&amp;gt;
+        
+        {% for zip in zips %}
+        {% comment %}
+        As zips is an object, we can iterate over it and use zip[0] for the key, 
+        zip[1] as the value. 
+        {% endcomment %}
+        &amp;lt;li&amp;gt;&amp;lt;a href=&amp;quot;/zips/{{zip[1].file}}&amp;quot;&amp;gt;{{ zip[1].file }}&amp;lt;/a&amp;gt; ({{ zip[1].size}} bytes)
+        &amp;lt;ul&amp;gt;
+        {% for file in zip[1].list %}
+        &amp;lt;li&amp;gt;{{ file.name }}&amp;lt;/li&amp;gt;
+        {% endfor %}
+        &amp;lt;/ul&amp;gt;
+        
+        &amp;lt;/li&amp;gt;
+        {% endfor %}
+        &amp;lt;/ul&amp;gt;
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;The only real oddity here (and the comment explains this) is that since the values in the data object are key/value pairs, the actual value is in the second array index of the loop iterator. You can see that&apos;s the main thing I use inside the loop.&lt;/p&gt;
+        &lt;p&gt;The end result is demonstrated below:&lt;/p&gt;
+        &lt;p&gt;
+        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/12/zip1.jpg&quot; loading=&quot;lazy&quot; alt=&quot;Sample output&quot; class=&quot;imgborder imgcenter&quot;&gt;
+        &lt;/p&gt;
+        &lt;p&gt;The link works because my config includes the &lt;code&gt;addPassthroughCopy&lt;/code&gt; bit I shared above. Basic, and ugly, but it works. Drop new zips into your data directory, rebuild your site, and your index and listings will update as well.&lt;/p&gt;
+        &lt;p&gt;Before I go on, you can grab this demo yourself here: &lt;a href=&quot;https://github.com/cfjedimaster/eleventy-demos/tree/master/zip_support&quot;&gt;https://github.com/cfjedimaster/eleventy-demos/tree/master/zip_support&lt;/a&gt;&lt;/p&gt;
+        &lt;p&gt;Ok, so as simple as that was, I thought I&apos;d make it a little bit nicer. Given that we&apos;ve got data access to our zips, we can use this in pagination as well. So for example, this template takes each zip, outputs it to a unique page with a (slightly nicer) layout of the contents:&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-html&quot;&gt;---
+        pagination:
+        data: zips
+        size: 1
+        alias: zip
+        permalink: &amp;quot;galleries/{{ zip | slugify }}/&amp;quot;
+        ---
+        
+        &amp;lt;style&amp;gt;
+        table {
+        border-collapse: collapse;
+        }
+        
+        table td {
+        border: 1px solid #ccc;
+        padding: 0.25rem 0.5rem;
+        }
+        &amp;lt;/style&amp;gt;
+        
+        &amp;lt;h2&amp;gt;{{zips[zip].file}}&amp;lt;/h2&amp;gt;
+        
+        &amp;lt;p&amp;gt;
+        Size of zip: {{ zips[zip].size }}. / 
+        &amp;lt;a href=&amp;quot;/zips/{{zips[zip].file}}&amp;quot;&amp;gt;Download&amp;lt;/a&amp;gt;
+        &amp;lt;/p&amp;gt;
+        
+        &amp;lt;h3&amp;gt;Contents&amp;lt;/h3&amp;gt;
+        &amp;lt;table&amp;gt;
+        &amp;lt;thead&amp;gt;
+        &amp;lt;tr&amp;gt;
+        &amp;lt;td&amp;gt;Name&amp;lt;/td&amp;gt;
+        &amp;lt;td&amp;gt;Size&amp;lt;/td&amp;gt;
+        &amp;lt;td&amp;gt;Directory&amp;lt;/td&amp;gt;
+        &amp;lt;/tr&amp;gt;
+        &amp;lt;/thead&amp;gt;
+        &amp;lt;tbody&amp;gt;
+        {% for file in zips[zip].list %}
+        &amp;lt;tr&amp;gt;
+        &amp;lt;td&amp;gt;{{ file.name }}&amp;lt;/td&amp;gt;
+        &amp;lt;td&amp;gt;{{ file.size }}&amp;lt;/td&amp;gt;
+        &amp;lt;td&amp;gt;{{ file.isDirectory }}&amp;lt;/td&amp;gt;
+        &amp;lt;/tr&amp;gt;
+        {% endfor %}
+        &amp;lt;/tbody&amp;gt;
+        &amp;lt;/table&amp;gt;
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;This will generate one file under &lt;code&gt;/galleries&lt;/code&gt; using a slug of the filename as a subdirectory under that. It lists out the size of the zip, provides a download, and prints out the contents in a table:&lt;/p&gt;
+        &lt;p&gt;
+        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/12/zip2.jpg&quot; loading=&quot;lazy&quot; alt=&quot;Sample output (nicer, kinda)&quot; class=&quot;imgborder imgcenter&quot;&gt;
+        &lt;/p&gt;
+        &lt;p&gt;This version is up here: &lt;a href=&quot;https://github.com/cfjedimaster/eleventy-demos/tree/master/zip_support_2&quot;&gt;https://github.com/cfjedimaster/eleventy-demos/tree/master/zip_support_2&lt;/a&gt;&lt;/p&gt;
+        &lt;h2 id=&quot;more-examples&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#more-examples&quot;&gt;More Examples&lt;/a&gt;&lt;/h2&gt;
+        &lt;p&gt;These examples were focused on &lt;em&gt;reading&lt;/em&gt; zips and including the information in your site, but you can also go the other way. Back in 2022 I posted about generating a zip in your build: &lt;a href=&quot;https://www.raymondcamden.com/2022/07/23/generating-zips-in-an-eleventy-site&quot;&gt;Generating Zips in an Eleventy Site
+        &lt;/a&gt;. I could also have provided previews and such for the information in the zips, which would be useful for images mostly. For that you would want to possibly cache those previews (or thumbnails) so you aren&apos;t constantly regenerating it. As always, if you&apos;re doing something like that already with Eleventy, let me know in a comment below - I&apos;d love to see it.&lt;/p&gt;
+      </content:encoded>
+    </item>
     <item>
       <title>Creating a New Streaming Movie Email Service</title>
       <link>https://www.raymondcamden.com/2026/12/07/creating-a-new-streaming-movie-email-service</link>
       <guid>https://www.raymondcamden.com/2026/12/07/creating-a-new-streaming-movie-email-service</guid>
-      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
+      <pubDate>Wed, 09 Dec 2026 01:15:43 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Last week I &lt;a href=&quot;https://www.raymondcamden.com/2026/12/02/building-my-own-new-on-streaming-movie-list&quot;&gt;blogged&lt;/a&gt; about a &amp;quot;new on streaming services&amp;quot; page I added to my blog. You can click that link to learn more about how I built it, or just look at my &lt;a href=&quot;/shows&quot;&gt;Shows&lt;/a&gt; page to see the end result. I made use of the &lt;em&gt;excellent&lt;/em&gt; &lt;a href=&quot;https://www.movieofthenight.com/about/api&quot;&gt;Movie of the Night&lt;/a&gt; API to create it. While that page serves as a great way to see what&apos;s available &lt;em&gt;now&lt;/em&gt;, I also wanted a preview of upcoming releases, and that&apos;s what I built next.&lt;/p&gt;
         &lt;p&gt;As I mentioned in the previous post, the Movie of the Night service has a &lt;a href=&quot;https://docs.movieofthenight.com/resource/changes#get-changes&quot;&gt;Changes&lt;/a&gt; API that tells you what&apos;s changed on various streaming services. For my previous demo, I focused on items that were newly added. For my new service, I simply switched to upcoming items.&lt;/p&gt;
@@ -77,7 +208,7 @@
       <title>Building My Own &quot;New On Streaming&quot; Movie List</title>
       <link>https://www.raymondcamden.com/2026/12/02/building-my-own-new-on-streaming-movie-list</link>
       <guid>https://www.raymondcamden.com/2026/12/02/building-my-own-new-on-streaming-movie-list</guid>
-      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
+      <pubDate>Wed, 09 Dec 2026 01:15:43 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;TLDR - If you want programmatic access to what&apos;s playing on streaming services, across the world, the &lt;a href=&quot;https://www.movieofthenight.com/about/api&quot;&gt;Movie of the Night&lt;/a&gt; API is an excellent service with an &lt;em&gt;incredibly&lt;/em&gt; generous &lt;a href=&quot;https://www.movieofthenight.com/about/api/pricing&quot;&gt;free tier&lt;/a&gt;. I used it to build my own personal &amp;quot;what&apos;s new&amp;quot; page &lt;a href=&quot;https://www.raymondcamden.com/shows&quot;&gt;here&lt;/a&gt;. Want the details? Keep reading.&lt;/p&gt;
         &lt;h2 id=&quot;the-problem&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#the-problem&quot;&gt;The Problem&lt;/a&gt;&lt;/h2&gt;
@@ -264,7 +395,7 @@
       <title>Using SearchApi to Feed my Need for Mashups</title>
       <link>https://www.raymondcamden.com/2026/11/30/using-searchapi-to-feed-my-need-for-mashups</link>
       <guid>https://www.raymondcamden.com/2026/11/30/using-searchapi-to-feed-my-need-for-mashups</guid>
-      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
+      <pubDate>Wed, 09 Dec 2026 01:15:43 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Probably around twenty years ago, I was walking around the house when a commercial on TV stopped me in my tracks. It was some dumb commercial for Coors and very much a typical beer commercial, but halfway through the ad the song morphed into another, and both songs played together. I didn&apos;t know it at the time, but it was an example of the mashup genre. As a genre, &lt;a href=&quot;https://en.wikipedia.org/wiki/Mashup_(music)&quot;&gt;mashups&lt;/a&gt; have been around since the late 60s so it definitely wasn&apos;t even new back then, but I&apos;ve been fascinated by them for quite some time. (If you&apos;re curious, this &lt;a href=&quot;https://bootiemashup.com/bootie-top-10-januaryfebruary-2016/dj-tripp-enjoy-the-sorry-justin-bieber-vs-depeche-mode-2/&quot;&gt;track&lt;/a&gt; is probably my favorite.)&lt;/p&gt;
         &lt;p&gt;While I love the genre, I don&apos;t really have a great way of keeping up with the latest releases. That&apos;s 100% my laziness of course, but I thought it might be a good way to use automation to bring me new tracks when I&apos;m in the mood. &lt;a href=&quot;https://www.searchapi.io/?utm_source=dev&amp;amp;utm_medium=ambassador&amp;amp;utm_campaign=raymondcamden.com&quot;&gt;SearchApi&lt;/a&gt; is an API provider that wraps multiple different search engines and sites and provides a programmatic way to get data. While they highlight wrapping Google search most prominently, their APIs cover a wealth of different services, including Amazon, Reddit, YouTube, TikTok and more.&lt;/p&gt;
@@ -853,7 +984,7 @@
       <title>My To Do - Replacing what Microsoft is Killing</title>
       <link>https://www.raymondcamden.com/2026/11/24/my-to-do-replacing-what-microsoft-is-killing</link>
       <guid>https://www.raymondcamden.com/2026/11/24/my-to-do-replacing-what-microsoft-is-killing</guid>
-      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
+      <pubDate>Wed, 09 Dec 2026 01:15:43 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Earlier this week I &lt;a href=&quot;https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya&quot;&gt;shared&lt;/a&gt; the bad news that Microsoft is killing off To Do, one of the best, simplest apps around. I built a simple &lt;a href=&quot;https://todoexport.netlify.app/&quot;&gt;export tool&lt;/a&gt; to let you get your existing To Dos in either JSON or HTML format. At the time, I hinted at a plan to replace the app, and today I&apos;m happy to share it.&lt;/p&gt;
         &lt;p&gt;&lt;a href=&quot;https://mytodo.raymondcamden.com/&quot;&gt;My To Do&lt;/a&gt; is a web application based &lt;em&gt;heavily&lt;/em&gt; on the UI and functionality of Microsoft&apos;s app. It&apos;s got a few lists built in, but then lets you add your own and create to dos to your heart&apos;s content. Functionality includes:&lt;/p&gt;
@@ -876,7 +1007,7 @@
       <title>Links For You (11/22/26)</title>
       <link>https://www.raymondcamden.com/2026/11/22/links-for-you-112226</link>
       <guid>https://www.raymondcamden.com/2026/11/22/links-for-you-112226</guid>
-      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
+      <pubDate>Wed, 09 Dec 2026 01:15:43 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Happy Slaughter of the Turkeys week, or Thanksgiving if you will. I&apos;m usually pretty honest about what&apos;s going on with my life, good or bad, and with that in mind, the past few weeks, and some time before that, have been pretty bad. I&apos;m not going to go into why, but I will say it makes me so incredibly appreciative (and thankful of course), for the people around me. My friends, my family, and most of all my wife help keep sane. Well, relatively so. ;)&lt;/p&gt;
         &lt;p&gt;Here&apos;s some links for what will hopefully be a quiet week. Happy Thanksgiving!&lt;/p&gt;
@@ -905,7 +1036,7 @@
       <title>Microsoft To Do fan? I&apos;ve got (bad) news for ya...</title>
       <link>https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya</link>
       <guid>https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya</guid>
-      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
+      <pubDate>Wed, 09 Dec 2026 01:15:43 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Yesterday it was announced that Microsoft was killing off one of it&apos;s best apps, To Do: &lt;a href=&quot;https://www.theverge.com/tech/1037558/microsoft-to-do-shutdown-planner&quot;&gt;&amp;quot;Microsoft is killing its great tasks app in favor of its worse tasks app&amp;quot;&lt;/a&gt;. This is a &lt;em&gt;real&lt;/em&gt; bummer as the app is easily one of the best I&apos;ve seen. Simple, clean, only does what it needs to do, and even as someone who is pro-AI, its one of the few apps that have resisted the urge to add AI just to add AI.&lt;/p&gt;
         &lt;p&gt;Obviously To Do apps are everywhere, and nearly every demo out there uses the same idea, but this one really clicked with me. I used it as a dumping ground for blog ideas, to help me remember things to do before I travel, and more. Honestly, it was less a task list really and more a way to remember things that didn&apos;t feel like they should be &apos;notes&apos;.&lt;/p&gt;
@@ -921,7 +1052,7 @@
       <title>A Quick Demo of Gemini&apos;s Decisions API</title>
       <link>https://www.raymondcamden.com/2026/11/14/a-quick-demo-of-geminis-decisions-api</link>
       <guid>https://www.raymondcamden.com/2026/11/14/a-quick-demo-of-geminis-decisions-api</guid>
-      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
+      <pubDate>Wed, 09 Dec 2026 01:15:43 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Yesterday, Google formally released their new &lt;a href=&quot;https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/&quot;&gt;Decisions API&lt;/a&gt;, and it&apos;s a pretty important new addition to Gemini in general, so I thought I&apos;d share a quick introduction and demo to give you an idea of how it can be used. Of course, the first thing I need to do is explain what it is and why you should care.&lt;/p&gt;
         &lt;h2 id=&quot;decisions-api%3F&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#decisions-api%3F&quot;&gt;Decisions API?&lt;/a&gt;&lt;/h2&gt;
@@ -1164,7 +1295,7 @@
       <title>Porting My Bots to Netlify</title>
       <link>https://www.raymondcamden.com/2026/11/13/porting-my-bots-to-netlify</link>
       <guid>https://www.raymondcamden.com/2026/11/13/porting-my-bots-to-netlify</guid>
-      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
+      <pubDate>Wed, 09 Dec 2026 01:15:43 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;I&apos;ve got a number of &lt;a href=&quot;/bots&quot;&gt;bots&lt;/a&gt; I&apos;ve built for both fun and learning (well mostly fun), most of which were running on &lt;a href=&quot;https://pipedream.com&quot;&gt;Pipedream&lt;/a&gt;. Sadly, Pipedream is shutting down. I&apos;d naturally consider &lt;a href=&quot;https://val.town&quot;&gt;Val Town&lt;/a&gt; instead... but it&apos;s shutting down too. Yeah, wonderful times in tech these days, eh?&lt;/p&gt;
         &lt;p&gt;I was a bit unsure of what to do with them. Cloudflare has excellent serverless support and I knew I could move them there, but instead I decided to wrap them into my site here itself. I was hesitant to do so at first - these bots really aren&apos;t part of my blog - but given that they&apos;re tiny (just one file, ignoring any dependencies), I figured I&apos;d bring em home and run them here.&lt;/p&gt;
@@ -1410,7 +1541,7 @@
       <title>Migrating My Notes App to Supabase</title>
       <link>https://www.raymondcamden.com/2026/11/10/migrating-my-notes-app-to-supabase</link>
       <guid>https://www.raymondcamden.com/2026/11/10/migrating-my-notes-app-to-supabase</guid>
-      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
+      <pubDate>Wed, 09 Dec 2026 01:15:43 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Every now and then I put a service, API, framework, etc on my list of things to look at, and when I eventually get around to it, I wish I had made the time sooner. That&apos;s absolutely the case today. About two weeks ago I blogged about how I used &lt;a href=&quot;https://tinyjs.app/index.html&quot;&gt;TinyJS&lt;/a&gt; to build a desktop note application. This worked great and made use of a local SQLite database on the machine for storage. I was curious about how I&apos;d migrate this to a &amp;quot;real&amp;quot; network based storage system that could be used in multiple places and tied to a particular account. I asked my AI agent (in this case, Claude, which I tend to use for all of my ad hoc questions about stuff) if &lt;a href=&quot;https://supabase.com&quot;&gt;Supabase&lt;/a&gt; would be an appropriate solution for this, and the response I got impressed the heck out of me.&lt;/p&gt;
         &lt;p&gt;I knew Supabase was an online database system, and honestly, that&apos;s about all I knew. What I found out was it included a heck of a lot more. As just a high level overview, you get:&lt;/p&gt;
@@ -1482,73 +1613,6 @@
         &lt;p&gt;The rest of the migration involved setting up a new OAuth client on the Google side (which I did by hand, uphill in the snow, both ways) and creating a site on Netlify (their MCP server made that easy). And you can see the final result here: &lt;a href=&quot;https://uninotes-web.netlify.app/&quot;&gt;https://uninotes-web.netlify.app/&lt;/a&gt;. Oh, I also did a basic marketing page cuz why not. The full source code is here: &lt;a href=&quot;https://github.com/cfjedimaster/uninotesweb/&quot;&gt;https://github.com/cfjedimaster/uninotesweb/&lt;/a&gt;&lt;/p&gt;
         &lt;p&gt;The last bit I&apos;m going to add is search. Since Supabase supports &lt;a href=&quot;https://supabase.com/docs/guides/database/full-text-search&quot;&gt;full text search&lt;/a&gt;, it should be relatively easy, and is one of my biggest gripes with OneNote. Another thing that kinda bugs me is that the app behaves like others where if you are logged in, you can&apos;t view the marketing page anymore. I may be the only one bothered by this, and a &lt;em&gt;lot&lt;/em&gt; of places do this, but there&apos;s definitely times when I want to look at the marketing stuff even after I&apos;ve logged in.&lt;/p&gt;
         &lt;p&gt;Anyway, let me know what you think!&lt;/p&gt;
-      </content:encoded>
-    </item>
-    <item>
-      <title>TIL - Postman and OAuth</title>
-      <link>https://www.raymondcamden.com/2026/11/07/til-postman-and-oauth</link>
-      <guid>https://www.raymondcamden.com/2026/11/07/til-postman-and-oauth</guid>
-      <pubDate>Tue, 08 Dec 2026 04:05:50 GMT</pubDate>
-      <content:encoded>
-        &lt;p&gt;A few years back I shared two cool tips I learned about Postman (&lt;a href=&quot;https://www.raymondcamden.com/2024/05/22/dynamically-creating-variables-in-postman&quot;&gt;&amp;quot;Dynamically Creating Variables in Postman&amp;quot;&lt;/a&gt; and &lt;a href=&quot;https://www.raymondcamden.com/2024/05/24/creating-visualizations-in-postman&quot;&gt;&amp;quot;Creating Visualizations in Postman&amp;quot;&lt;/a&gt;). At the time, I noted that these were both well documented features in Postman and if I had bothered to actually spend some time in the docs, I would have known about those features already. Obviously after I wrote those posts I made the time to do that. Obviously... right?&lt;/p&gt;
-        &lt;p&gt;Of course not. So what follows is something that probably most of you already know, but that I was really excited to discover today so if at least one person gets excited about this as well, then my job is done.&lt;/p&gt;
-        &lt;p&gt;As most folks are aware, to call an API with oAuth protection that needs to turn a client id and secret into a token, you normally hit a specific endpoint for that operation, get that token, and then use it in your next call. What I didn&apos;t know is that Postman has great built-in support to do this for you. For my needs, I&apos;m hitting Battle.net&apos;s &lt;a href=&quot;https://community.developer.battle.net/documentation&quot;&gt;APIs&lt;/a&gt; to build something fun for my new WOW Forever character. Their &lt;a href=&quot;https://community.developer.battle.net/documentation/guides/getting-started&quot;&gt;getting started&lt;/a&gt; docs show you how to do the credential to token operation and then use the token in a protected call.&lt;/p&gt;
-        &lt;p&gt;Here&apos;s how you would do the same in Postman. First, setup a new Collection (that&apos;s not required, but makes it easier). On that screen, hit the Authorization tab. On there, you&apos;ll see multiple different options, but look for OAuth 2 (assuming of course you are working with that version of OAuth):&lt;/p&gt;
-        &lt;p&gt;
-        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/11/pm1a.png&quot; loading=&quot;lazy&quot; alt=&quot;Postman Auth&quot; class=&quot;imgborder imgcenter&quot;&gt;
-        &lt;/p&gt;
-        &lt;p&gt;Now there&apos;s a bunch of stuff here and what you will pick will depend on the API you are using. For Battle.net, here are the particular settings I used:&lt;/p&gt;
-        &lt;ul&gt;
-        &lt;li&gt;Change Grant Type to Client Credentials&lt;/li&gt;
-        &lt;li&gt;Set the access token URL to https://oauth.battle.net/token.&lt;/li&gt;
-        &lt;li&gt;Paste in the client ID and client secret values.&lt;/li&gt;
-        &lt;li&gt;Change Client Authentication to &amp;quot;Send as Basic Auth Header&amp;quot;&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;p&gt;
-        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/11/pm2.png&quot; loading=&quot;lazy&quot; alt=&quot;Settings&quot; class=&quot;imgborder imgcenter&quot;&gt;
-        &lt;/p&gt;
-        &lt;p&gt;The next step is to hit that obvious &amp;quot;Get New Access Token&amp;quot; button. This will then give you a confimation dialog that auto-dismisses in 5 seconds (not even sure why it&apos;s needed) before showing you this screen:&lt;/p&gt;
-        &lt;p&gt;
-        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/11/pm3a.png&quot; loading=&quot;lazy&quot; alt=&quot;Token dialog&quot; class=&quot;imgborder imgcenter&quot;&gt;
-        &lt;/p&gt;
-        &lt;p&gt;There is one last step - on this screen - click &amp;quot;Use Token&amp;quot;. Now when you make a new request, the token is added automatically. And that&apos;s literally all you have to do. Here&apos;s an example calling the professions endpoint for my character:&lt;/p&gt;
-        &lt;p&gt;
-        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/11/pm4.png&quot; loading=&quot;lazy&quot; alt=&quot;API example&quot; class=&quot;imgborder imgcenter&quot;&gt;
-        &lt;/p&gt;
-        &lt;p&gt;Now, one thing to remember is that tokens are &amp;quot;short lived&amp;quot;, and how short they live depends on the API. For Battle.net, it&apos;s a good 24 hours so it&apos;s not something to be worried about probably, but I was curious if there was a solution that would just &amp;quot;always&amp;quot; work, and of course there is.&lt;/p&gt;
-        &lt;p&gt;If you go to your collection, select Scripts, you can write a &amp;quot;Before request&amp;quot; script. This script can do the token call and save the result as a variable that your requests can use. Here&apos;s an example:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;const clientId = pm.environment.get(&apos;blizzard_client_id&apos;);
-        const clientSecret = pm.environment.get(&apos;blizzard_client_secret&apos;);
-        const token = pm.environment.get(&apos;blizzard_token&apos;);
-        const expires = Number(pm.environment.get(&apos;blizzard_token_expires&apos;) || 0);
-        
-        // Only fetch a new token if we don&apos;t have one or it&apos;s about to expire
-        if (!token || Date.now() &amp;gt;= expires - 60000) {
-        pm.sendRequest({
-        url: &apos;https://oauth.battle.net/token&apos;,
-        method: &apos;POST&apos;,
-        header: {
-        &apos;Authorization&apos;: &apos;Basic &apos; + btoa(`${clientId}:${clientSecret}`),
-        &apos;Content-Type&apos;: &apos;application/x-www-form-urlencoded&apos;
-        },
-        body: {
-        mode: &apos;urlencoded&apos;,
-        urlencoded: [{ key: &apos;grant_type&apos;, value: &apos;client_credentials&apos; }]
-        }
-        }, (err, res) =&amp;gt; {
-        if (err || res.code !== 200) {
-        console.error(&apos;Blizzard token request failed&apos;, err || res.text());
-        return;
-        }
-        const data = res.json();
-        pm.environment.set(&apos;blizzard_token&apos;, data.access_token);
-        pm.environment.set(&apos;blizzard_token_expires&apos;, Date.now() + data.expires_in * 1000);
-        });
-        }
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;What&apos;s cool about this script is that while it runs every request, it&apos;s smart enough to check the expires value from the first call and only do the actual token request if you need.&lt;/p&gt;
-        &lt;p&gt;Ok, I promise next week I&apos;ll actually spend some time looking through the Postman docs, as obviously there&apos;s a whole heck of a lot of good stuff in there I&apos;m missing out on. I hope this helps!&lt;/p&gt;
-        &lt;p&gt;Photo by &lt;a href=&quot;https://unsplash.com/@tanyabarrow?utm_source=unsplash&amp;utm_medium=referral&amp;utm_content=creditCopyText&quot;&gt;T&lt;/a&gt; on &lt;a href=&quot;https://unsplash.com/photos/five-red-post-boxes-under-a-post-office-sign-Y_cazJRS7AM?utm_source=unsplash&amp;utm_medium=referral&amp;utm_content=creditCopyText&quot;&gt;Unsplash&lt;/a&gt;&lt;/p&gt;
       </content:encoded>
     </item>
   </channel>
