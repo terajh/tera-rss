@@ -4,12 +4,280 @@
     <title>dev RSS - 네이버 D2</title>
     <link>https://d2.naver.com</link>
     <description>네이버 D2 RSS 피드</description>
-    <lastBuildDate>Wed, 09 Dec 2026 01:39:32 GMT</lastBuildDate>
+    <lastBuildDate>Thu, 10 Dec 2026 05:59:59 GMT</lastBuildDate>
+    <item>
+      <title>Kubernetes에서 HBase WAL 저장소 고르기</title>
+      <link>https://d2.naver.com/helloworld/0483461</link>
+      <guid>https://d2.naver.com/helloworld/0483461</guid>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
+      <content:encoded>
+        &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;이 글은 HBase를 Kubernetes에서 실행하기 위해 WAL(Write-Ahead Log) 저장소가 갖춰야 할 네 가지 조건을 정리하고, 이 조건으로 HDFS(Hadoop Distributed File System)와 JuiceFS를 비교해 WAL을 어디에 저장할지 정한 과정을 다룹니다. 결론은 HFile을 JuiceFS에, WAL을 WAL 전용 소규모 HDFS에 저장하는 구성입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;AIDA(Advanced Interface for Data &amp;amp; AI)는 네이버의 사내 통합 데이터 플랫폼입니다. YARN(Yet Another Resource Negotiator)의 Docker 컨테이너 지원 기능으로 Hadoop 클러스터에서 HBase를 실행하는 방식으로, HBase 클러스터의 설치와 운영을 지원해 왔습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이 방식으로 HBase 클러스터를 오래 운영하면서 두 가지 문제가 생겼습니다. 첫째, NodeManager나 DataNode를 rolling restart하는 등 Hadoop 클러스터의 운영 작업 때문에 RegionServer가 죽거나 이상 동작했습니다. 원인이 YARN과 클러스터 관리 도구의 동작에 있어서 HBase 서비스에서 바로 수정하기 어려웠습니다. 둘째, 공용 HDFS를 함께 쓰는 다른 서비스가 NameNode에 부하를 주면 HBase의 flush와 compaction이 늦어져 응답까지 지연됐습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;두 문제를 해결하기 위해 HBase 클러스터를 YARN과 공용 HDFS에서 분리하고 Kubernetes에서 제공하는 방법을 검토했습니다. 공용 HDFS를 쓰지 않으므로 HBase 데이터를 어디에 저장할지부터 정해야 했습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HBase가 파일 시스템에 쓰는 데이터 중 테이블 데이터인 HFile은 크고 한번 쓰면 바뀌지 않으며 읽기가 대부분이라, 오브젝트 스토리지 기반 파일 시스템인 JuiceFS에 저장할 수 있었습니다. 하지만 작은 데이터를 자주 기록하고 기록할 때마다 sync를 기다리는 WAL은 HFile과 동일한 기준으로 저장소를 정할 수 없었습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;WAL의 쓰기 경로는 HBase 기반 데이터 저장소 Cuve를 예로 든 &lt;a href=&quot;https://d2.naver.com/helloworld/6445508&quot; rel=&quot;nofollow&quot;&gt;HDFS 쓰기 파이프라인을 활용한 HBase의 WAL 쓰기 최적화&lt;/a&gt;에서 다뤘으므로, 이 글은 RegionServer가 죽은 뒤 WAL을 읽어 복구하는 경로에서 출발합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;본문에서 인용하는 코드는 HBase 2.6 기준이고, 측정에는 JuiceFS 1.3을 사용했습니다. 이 글은 독자가 HDFS와 HBase의 기본 개념을 안다고 가정합니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;RegionServer가 죽으면 무슨 일이 일어나는가&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;먼저 데이터 유실 지점을 보고, 남은 WAL로 데이터를 복구하는 WAL split 절차를 살펴봅니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot;&gt;MemStore 유실과 WAL&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HBase 테이블은 row key 범위에 따라 여러 region으로 나뉘고, HMaster가 region을 여러 RegionServer에 나눠 할당합니다. 클라이언트는 row key가 속한 region을 서비스하는 RegionServer로 쓰기 요청을 보냅니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;그림 1은 HBase의 쓰기 경로와, RegionServer가 죽을 때 데이터가 사라지는 지점을 보여 줍니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B0%95%EB%AF%BC%EC%9A%B0%2Ffiles%2Ffigure1.png&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B0%95%EB%AF%BC%EC%9A%B0%2Ffiles%2Ffigure1.png&quot; alt=&quot;HBase의 쓰기 경로와 유실 지점&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 1 HBase의 쓰기 경로와 유실 지점&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;RegionServer는 쓰기 요청을 받으면 먼저 WAL에 데이터를 쓰고 sync를 기다립니다. &apos;sync&apos;는 WAL에 쓴 데이터를 저장소로 전송하고 저장소의 응답을 대기하는 동작입니다. 그런 다음 &apos;MemStore&apos;라는 메모리 구조에 데이터를 넣고 클라이언트에 응답합니다. MemStore가 일정 크기 이상이 되면 그 내용을 HFile로 파일 시스템에 쓰는데, 이를 &apos;flush&apos;라고 합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;flush 전까지 클라이언트가 보낸 데이터는 MemStore와 WAL에만 있습니다. RegionServer가 죽으면 메모리인 MemStore의 데이터는 사라지고 WAL의 데이터만 남습니다. 복구는 WAL에 남은 데이터를 MemStore에 다시 넣는 일입니다. 살아 있는 RegionServer가 WAL을 읽어 region별로 나누고, 죽은 RegionServer의 region을 새로 여는 RegionServer가 나뉜 WAL 데이터를 읽어 다시 MemStore에 넣습니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot;&gt;WAL split&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;한 RegionServer는 여러 region을 서비스합니다. 각 region이 받은 쓰기 기록(edit)은 WAL 파일에 시간순으로 섞여 저장됩니다. 죽은 RegionServer의 WAL을 region별로 나누어 새 RegionServer가 읽을 수 있게 만드는 절차가 &apos;WAL split&apos;입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;RegionServer는 WAL 파일을 쓰는 동안 그 파일의 HDFS lease(파일 쓰기 점유권)를 가집니다. 정상 종료할 때는 WAL 파일을 닫으면서 lease를 반납합니다. 프로세스가 갑자기 죽으면 파일이 닫히지 않아 lease가 반납되지 않은 채 남습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HMaster는 ZooKeeper를 통해 RegionServer가 살아 있는지 감시합니다. 각 RegionServer는 ZooKeeper에 ephemeral znode를 만들고 세션을 유지합니다. RegionServer가 죽어 세션이 만료되면 ephemeral znode가 지워집니다. HMaster는 znode 삭제를 감지하면, 죽은 RegionServer의 WAL을 split하고 region을 다른 RegionServer에 다시 할당하는 &lt;code class=&quot;notranslate&quot;&gt;ServerCrashProcedure&lt;/code&gt; 작업을 시작합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;그림 2는 HMaster가 죽은 RegionServer의 WAL 디렉터리를 rename하는 단계부터 새 RegionServer가 데이터를 MemStore에 복구하는 단계까지의 절차를 보여 줍니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B0%95%EB%AF%BC%EC%9A%B0%2Ffiles%2Ffigure2.png&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B0%95%EB%AF%BC%EC%9A%B0%2Ffiles%2Ffigure2.png&quot; alt=&quot;WAL split과 데이터 복구 절차&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 2 WAL split과 데이터 복구 절차&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HMaster는 WAL split을 시작하기 전에, 죽은 RegionServer의 WAL 디렉터리 &lt;code class=&quot;notranslate&quot;&gt;WALs/&amp;lt;server&amp;gt;&lt;/code&gt;를 &lt;code class=&quot;notranslate&quot;&gt;WALs/&amp;lt;server&amp;gt;-splitting&lt;/code&gt;으로 rename합니다. 그런 다음 rename한 디렉터리의 파일 목록을 읽어 split 대상 WAL 목록을 만들고, WAL 파일마다 살아 있는 RegionServer를 하나씩 골라 split을 맡깁니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;rename을 먼저 하는 이유는 죽은 것으로 판정됐지만 실제로는 살아 있는 서버가 있을 수 있기 때문입니다. 디렉터리 이름이 바뀌면 살아 있는 RegionServer는 새 WAL 파일을 만들 수 없습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;split 담당 RegionServer는 죽은 RegionServer가 남긴 HDFS lease를 먼저 강제로 회수(&lt;code class=&quot;notranslate&quot;&gt;recoverLease&lt;/code&gt;)합니다. 그런 다음 WAL을 처음부터 끝까지 순차로 읽으며 region별로 나눕니다. region별 결과는 각 region의 &lt;code class=&quot;notranslate&quot;&gt;recovered.edits/&lt;/code&gt; 아래 임시 파일(&lt;code class=&quot;notranslate&quot;&gt;.temp&lt;/code&gt;)에 쓰고, 파일을 닫을 때 최종 이름으로 rename합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;split이 끝나면 HMaster는 원본 WAL을 &lt;code class=&quot;notranslate&quot;&gt;oldWALs/&lt;/code&gt;로 옮기고, 죽은 RegionServer의 region을 다른 RegionServer에 할당합니다. 새 RegionServer는 region을 열면서 &lt;code class=&quot;notranslate&quot;&gt;recovered.edits/&lt;/code&gt; 아래 파일을 읽어 데이터를 MemStore에 복구(replay)합니다. 복구가 끝나면 MemStore를 flush한 뒤 &lt;code class=&quot;notranslate&quot;&gt;recovered.edits/&lt;/code&gt; 아래 파일을 삭제합니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;WAL 저장소의 조건&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;앞에서 본 쓰기 경로와 복구 절차를 바탕으로, WAL을 두는 저장소에 필요한 조건을 정리하면 다음과 같습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;strong&gt;조건 1. sync 응답이 실제 저장을 뜻해야 합니다.&lt;/strong&gt; RegionServer는 WAL sync 응답을 받은 뒤 클라이언트에 성공 응답을 줍니다. 그러므로 sync 응답을 받은 데이터는 RegionServer가 바로 죽어도 다른 노드가 읽을 수 있는 상태로 저장소에 남아 있어야 합니다. 조건 1을 만족하지 못하면 클라이언트가 성공 응답을 받은 데이터가 복구 뒤에 없을 수 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;strong&gt;조건 2. sync 비용이 낮아야 합니다.&lt;/strong&gt; RegionServer는 쓰기 요청을 받으면 WAL에 기록하고 sync가 끝나기를 기다린 뒤에야 클라이언트에 응답합니다. 요청마다 sync 대기가 따라오므로, sync 요청이 저장소까지 갔다가 응답이 돌아오는 왕복 시간이 쓰기 처리량에 큰 영향을 줍니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;strong&gt;조건 3. 공유 파일 시스템이어야 합니다.&lt;/strong&gt; WAL 파일은 기록한 RegionServer 혼자 쓰는 파일이 아닙니다. 복구 과정에서 HMaster, split 담당 RegionServer, region을 새로 여는 RegionServer가 죽은 RegionServer의 WAL과 split 결과를 읽고 씁니다. 이 프로세스들은 서로 다른 노드에서 실행됩니다. 모두 같은 WAL을 볼 수 있어야 복구할 수 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;strong&gt;조건 4. 죽은 것으로 판정된 RegionServer의 쓰기를 차단할 수 있어야 합니다.&lt;/strong&gt; 죽은 것으로 판정됐지만 실제로는 살아 있는 RegionServer가 WAL에 계속 기록하면, 복구 대상에 포함되지 않는 쓰기가 발생합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HDFS는 이 조건들을 모두 만족합니다. HBase 기본 설정에서 WAL의 sync는 HDFS의 hflush에 해당합니다. HBase 2의 기본 WAL 구현인 &lt;code class=&quot;notranslate&quot;&gt;AsyncFSWAL&lt;/code&gt;은 WAL 블록을 저장할 DataNode들과 미리 연결을 맺어 두고, sync 때 데이터를 모든 DataNode에 동시에 보낸 뒤 전부 받았다는 응답을 기다립니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이 왕복에서 NameNode는 관여하지 않고, DataNode는 디스크 fsync를 기다리지 않습니다. 그래서 sync 한 번은 네트워크 왕복 수준으로 짧습니다. sync 응답을 받은 데이터는 RegionServer가 죽어도 DataNode들에 남아 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HMaster와 RegionServer는 같은 NameNode의 네임스페이스를 보므로, 죽은 RegionServer의 WAL을 다른 노드에서 그대로 열 수 있습니다. 죽은 것으로 판정된 RegionServer가 WAL 파일에 더 기록하지 못하게 차단하는 일은 lease 회수가 담당합니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;JuiceFS는 WAL 저장소의 조건을 만족하는가&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;우리 환경에서 Pod에 연결할 수 있는 영구 볼륨은 JuiceFS와 Ceph RBD(RADOS Block Device) 두 종류뿐입니다. Ceph RBD는 RWO(ReadWriteOnce) 볼륨이라 조건 3을 만족하지 못하지만, 볼륨 자체의 sync 지연을 확인하기 위해 아래 &lt;code class=&quot;notranslate&quot;&gt;dd&lt;/code&gt; 측정에 함께 포함했습니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot;&gt;sync 왕복 지연 측정&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;Kubernetes 위의 HBase 저장소로 처음 검토한 것은 JuiceFS였습니다. JuiceFS는 파일 데이터를 오브젝트 스토리지에 나눠 저장하고 메타데이터는 별도 엔진에 두는 파일 시스템입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HDFS 없이 HBase를 Kubernetes에서 실행하려면 여러 노드가 함께 쓰는 파일 시스템이 필요했습니다. 그래서 이 요건에 맞는 사내 JuiceFS 서비스를 사용했습니다. 이 서비스는 사내 오브젝트 스토리지를 백엔드로 씁니다. JuiceFS는 Hadoop 호환 SDK를 제공하므로 HBase 코드를 수정하지 않고 HBase의 파일 시스템으로 그대로 사용할 수 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;JuiceFS에 HFile과 WAL을 모두 두고 서비스할 수 있는지 확인하기 위해 쓰기 벤치마크부터 수행했습니다. Kubernetes로 옮기기 전에 테스트용 HBase 클러스터에서 YCSB(Yahoo! Cloud Serving Benchmark)로 같은 적재 부하를 주면서, HFile과 WAL을 모두 HDFS에 저장할 때와 모두 JuiceFS Hadoop SDK로 JuiceFS에 저장할 때의 RegionServer 지표를 비교했습니다. 표 1은 RegionServer 1대 기준으로 HDFS를 1로 둔 배율이고, WAL sync 지연은 WAL 지표 &lt;code class=&quot;notranslate&quot;&gt;syncTime&lt;/code&gt;의 p95입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;표 1 YCSB 적재 부하에서 잰 저장소별 WAL sync 지연과 쓰기 처리량(HDFS 대비 배율)&lt;/span&gt;&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;저장소&lt;/th&gt;
+        &lt;th&gt;WAL sync 지연(p95, HDFS 대비)&lt;/th&gt;
+        &lt;th&gt;쓰기 처리량(HDFS 대비)&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;HDFS&lt;/td&gt;
+        &lt;td&gt;1(기준)&lt;/td&gt;
+        &lt;td&gt;1(기준)&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;JuiceFS(&lt;code class=&quot;notranslate&quot;&gt;juicefs.writeback=false&lt;/code&gt;, 기본값)&lt;/td&gt;
+        &lt;td&gt;약 1,700∼7,500배&lt;/td&gt;
+        &lt;td&gt;약 1/800&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;JuiceFS(&lt;code class=&quot;notranslate&quot;&gt;juicefs.writeback=true&lt;/code&gt;)&lt;/td&gt;
+        &lt;td&gt;약 20∼250배&lt;/td&gt;
+        &lt;td&gt;약 1/400&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HDFS의 WAL sync 지연은 ms 단위였고 JuiceFS는 초 단위였습니다. 쓰기 처리량은 두 설정 모두 HDFS의 수백 분의 1이었고, WAL sync 지연은 기본 설정에서 수천 배였습니다. 클라이언트의 쓰기 요청은 WAL sync가 끝나야 완료되므로, 쓰기 처리량이 낮아진 원인을 WAL sync 지연으로 봤습니다. RegionServer에서 클라이언트 요청을 받아 처리하는 스레드가 &apos;handler&apos;인데, 측정 중에 RegionServer의 스레드 덤프를 받아 보니 handler들이 전부 아래처럼 WAL sync를 기다리고 있었습니다.&lt;/p&gt;
+        &lt;pre lang=&quot;text&quot; class=&quot;notranslate&quot;&gt;&lt;code class=&quot;notranslate&quot;&gt;&quot;RpcServer.default.FPBQ.Fifo.handler=N,queue=N,port=NNNNN&quot; ... TIMED_WAITING (parking)
+        at org.apache.hadoop.hbase.regionserver.wal.SyncFuture.get(SyncFuture.java:169)
+        at org.apache.hadoop.hbase.regionserver.wal.AbstractFSWAL.blockOnSync(AbstractFSWAL.java:879)
+        at org.apache.hadoop.hbase.regionserver.wal.AsyncFSWAL.doSync(AsyncFSWAL.java:691)
+        at org.apache.hadoop.hbase.regionserver.wal.AbstractFSWAL.sync(AbstractFSWAL.java:605)
+        at org.apache.hadoop.hbase.regionserver.HRegion.sync(HRegion.java:8388)
+        at org.apache.hadoop.hbase.regionserver.HRegion.doWALAppend(HRegion.java:7961)
+        at org.apache.hadoop.hbase.regionserver.HRegion.doMiniBatchMutate(HRegion.java:4676)
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p dir=&quot;auto&quot;&gt;볼륨 자체의 sync 지연이 어느 정도인지 확인하기 위해, HBase 없이 파일 시스템에 직접 쓰면서 sync 왕복 지연만 재는 테스트를 수행했습니다. 테스트는 HBase를 실행할 Kubernetes 환경의 Pod 안에서 했고, JuiceFS는 FUSE(Filesystem in Userspace)로 마운트한 RWX(ReadWriteMany) 볼륨을 Pod에 연결해 테스트했습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;code class=&quot;notranslate&quot;&gt;dd&lt;/code&gt; 명령어를 사용해서 측정했고, 쓰기마다 sync를 대기하도록 &lt;code class=&quot;notranslate&quot;&gt;oflag=dsync&lt;/code&gt;와 &lt;code class=&quot;notranslate&quot;&gt;oflag=sync&lt;/code&gt; 옵션을 주었습니다. 표 2와 그림 3은 &lt;code class=&quot;notranslate&quot;&gt;dd&lt;/code&gt;로 쓰기와 sync를 20회 반복하는 측정을 6번 수행해 얻은 sync 120회의 평균을 나타냅니다. 값은 표 1의 HDFS WAL sync 지연을 기준으로 한 배율로 표시했습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;표 1의 WAL sync 지연은 YCSB 적재 부하 중에 RegionServer가 기록한 지표의 p95입니다. HBase는 WAL 파일 시스템이 HDFS이면 이전 sync의 응답을 대기하지 않고 다음 sync를 요청합니다. 반면 HDFS가 아니면 sync를 1회씩 순서대로 실행하므로, 이전 sync가 끝나기를 대기한 시간까지 WAL sync 지연으로 기록합니다. 표 2는 HBase 없이 sync 1회의 왕복만 측정한 평균이므로, 본문에서는 표 2의 값을 JuiceFS의 sync 1회 비용으로 사용합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;표 2 &lt;code class=&quot;notranslate&quot;&gt;dd&lt;/code&gt;로 잰 볼륨별 sync 1회 지연(HDFS WAL sync 대비 배율)&lt;/span&gt;&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;마운트&lt;/th&gt;
+        &lt;th&gt;쓰기 크기&lt;/th&gt;
+        &lt;th&gt;sync 1회 지연(HDFS 대비)&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;JuiceFS(FUSE, RWX)&lt;/td&gt;
+        &lt;td&gt;4KB&lt;/td&gt;
+        &lt;td&gt;약 130배&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;JuiceFS(FUSE, RWX)&lt;/td&gt;
+        &lt;td&gt;1MB&lt;/td&gt;
+        &lt;td&gt;약 150배&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;Ceph RBD(RWO)&lt;/td&gt;
+        &lt;td&gt;4KB&lt;/td&gt;
+        &lt;td&gt;약 1배&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;Ceph RBD(RWO)&lt;/td&gt;
+        &lt;td&gt;1MB&lt;/td&gt;
+        &lt;td&gt;약 3배&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B0%95%EB%AF%BC%EC%9A%B0%2Ffiles%2Ffigure3.png&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B0%95%EB%AF%BC%EC%9A%B0%2Ffiles%2Ffigure3.png&quot; alt=&quot;dd로 잰 볼륨별 sync 1회 지연(HDFS WAL sync 대비 배율)&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 3 &lt;code class=&quot;notranslate&quot;&gt;dd&lt;/code&gt;로 잰 볼륨별 sync 1회 지연(HDFS WAL sync 대비 배율)&lt;/span&gt;&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot;&gt;측정 결과 해석&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;측정 결과 JuiceFS는 HDFS 대비 sync 지연이 약 130∼150배였고, Ceph RBD는 약 1∼3배였습니다. JuiceFS와 비교하면 Ceph RBD는 HDFS와 동일한 수준으로 판단할 수 있습니다. 그리고 JuiceFS는 쓰기 크기를 256배 증가시켜도 지연이 15% 정도만 증가했습니다. 반면 Ceph RBD는 동일한 조건에서 지연이 약 2∼3배로 증가했습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;Ceph RBD처럼 sync 자체에 드는 시간이 짧은 저장소에서는 데이터 크기가 커지면 지연도 따라 늘어납니다. 반면 JuiceFS의 sync 지연은 데이터 크기에 비례하지 않고, sync 1회마다 거의 동일한 시간이 소요된다고 볼 수 있습니다. 다만 데이터 크기를 수십 MB 단위로 키웠을 때는 JuiceFS도 지연이 데이터 크기에 비례해 늘었습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;JuiceFS는 fsync 요청을 받으면 버퍼의 데이터를 오브젝트 스토리지에 업로드합니다. 그리고 업로드 완료를 대기한 뒤 메타데이터 엔진에 업로드한 데이터의 위치를 기록하고 응답합니다. 데이터가 몇 KB여도 업로드와 메타데이터 기록의 왕복 시간은 sync 1회마다 소요되기 때문에, 작은 크기의 데이터를 자주 sync하는 WAL에서는 왕복을 대기하는 시간이 sync 비용의 대부분을 차지하는 것으로 보입니다. 따라서 JuiceFS의 sync 비용은 JuiceFS 자체보다, 백엔드 오브젝트 스토리지가 오브젝트 업로드 1회에 응답하는 시간과 메타데이터 엔진의 응답 시간으로 결정됩니다. 본문의 측정값은 사내 오브젝트 스토리지를 백엔드로 사용하는 JuiceFS 서비스에서 측정한 값이고, 백엔드를 교체하면 sync 지연도 변합니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot;&gt;sync 응답의 의미와 lease 회수&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;JuiceFS가 HDFS와 다른 점은 sync 응답이 뜻하는 상태입니다. HDFS의 hflush는 데이터가 DataNode들의 메모리에 복제되면 응답하고, 디스크 fsync는 대기하지 않습니다. 그래도 RegionServer나 DataNode 하나가 죽는 정도로는 데이터가 사라지지 않으므로, HBase는 WAL sync의 기본값을 hflush(&lt;code class=&quot;notranslate&quot;&gt;hbase.wal.hsync=false&lt;/code&gt;)로 두고 있습니다. 반면 JuiceFS는 데이터가 오브젝트 스토리지에 올라가야 다른 노드가 읽을 수 있는데, fsync 전에는 올라갔다는 보장이 없습니다. 그래서 JuiceFS에서 sync 응답이 실제 저장을 뜻하려면 sync마다 오브젝트 스토리지 업로드 완료를 대기해야 합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HBase에서 JuiceFS Hadoop SDK를 사용하면 기본 설정에서 hflush가 업로드 완료를 대기하므로 조건 1을 만족합니다. 쓰기 중인 RegionServer 프로세스를 강제 종료한 실험에서도 성공 응답을 받은 데이터는 모두 복구됐습니다. 다만 &lt;code class=&quot;notranslate&quot;&gt;juicefs.writeback=true&lt;/code&gt;로 설정하면 코드상 hflush가 로컬 디스크 staging까지만 대기하므로 조건 1을 만족하지 못합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;JuiceFS는 여러 노드가 같은 네임스페이스를 보므로 조건 3을 만족합니다. 하지만 &lt;a href=&quot;#wal-split&quot;&gt;WAL split&lt;/a&gt; 절의 lease 회수 단계가 JuiceFS에서 동작하지 않으므로 조건 4는 만족하지 못합니다. HBase는 아래 &lt;code class=&quot;notranslate&quot;&gt;RecoverLeaseFSUtils&lt;/code&gt; 코드처럼 파일 시스템이 HDFS이거나 &lt;code class=&quot;notranslate&quot;&gt;LeaseRecoverable&lt;/code&gt;을 구현한 경우에만 lease 회수를 요청하고, 그 밖에서는 아무 일도 하지 않습니다. 그런데 JuiceFS Hadoop SDK는 &lt;code class=&quot;notranslate&quot;&gt;LeaseRecoverable&lt;/code&gt;을 구현하지 않습니다.&lt;/p&gt;
+        &lt;div class=&quot;highlight highlight-source-java&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;// hbase-asyncfs/src/main/java/org/apache/hadoop/hbase/util/RecoverLeaseFSUtils.java&lt;/span&gt;
+        &lt;span class=&quot;pl-c&quot;&gt;// lease recovery not needed for local file system case.&lt;/span&gt;
+        &lt;span class=&quot;pl-k&quot;&gt;if&lt;/span&gt; (&lt;span class=&quot;pl-en&quot;&gt;isLeaseRecoverable&lt;/span&gt;(&lt;span class=&quot;pl-s1&quot;&gt;fs&lt;/span&gt;)) {
+        &lt;span class=&quot;pl-en&quot;&gt;recoverDFSFileLease&lt;/span&gt;(&lt;span class=&quot;pl-s1&quot;&gt;fs&lt;/span&gt;, &lt;span class=&quot;pl-s1&quot;&gt;p&lt;/span&gt;, &lt;span class=&quot;pl-s1&quot;&gt;conf&lt;/span&gt;, &lt;span class=&quot;pl-s1&quot;&gt;reporter&lt;/span&gt;);
+        }
+        ...
+        &lt;span class=&quot;pl-k&quot;&gt;public&lt;/span&gt; &lt;span class=&quot;pl-k&quot;&gt;static&lt;/span&gt; &lt;span class=&quot;pl-smi&quot;&gt;boolean&lt;/span&gt; &lt;span class=&quot;pl-en&quot;&gt;isLeaseRecoverable&lt;/span&gt;(&lt;span class=&quot;pl-smi&quot;&gt;FileSystem&lt;/span&gt; &lt;span class=&quot;pl-s1&quot;&gt;fs&lt;/span&gt;) {
+        &lt;span class=&quot;pl-c&quot;&gt;// return true if HDFS.&lt;/span&gt;
+        &lt;span class=&quot;pl-k&quot;&gt;if&lt;/span&gt; (&lt;span class=&quot;pl-s1&quot;&gt;fs&lt;/span&gt; &lt;span class=&quot;pl-k&quot;&gt;instanceof&lt;/span&gt; &lt;span class=&quot;pl-smi&quot;&gt;DistributedFileSystem&lt;/span&gt;) {
+        &lt;span class=&quot;pl-k&quot;&gt;return&lt;/span&gt; &lt;span class=&quot;pl-c1&quot;&gt;true&lt;/span&gt;;
+        }
+        &lt;span class=&quot;pl-c&quot;&gt;// return true if the file system implements LeaseRecoverable interface.&lt;/span&gt;
+        &lt;span class=&quot;pl-k&quot;&gt;if&lt;/span&gt; (&lt;span class=&quot;pl-s1&quot;&gt;leaseRecoverableClazz&lt;/span&gt; != &lt;span class=&quot;pl-c1&quot;&gt;null&lt;/span&gt;) {
+        &lt;span class=&quot;pl-k&quot;&gt;return&lt;/span&gt; &lt;span class=&quot;pl-s1&quot;&gt;leaseRecoverableClazz&lt;/span&gt;.&lt;span class=&quot;pl-en&quot;&gt;isAssignableFrom&lt;/span&gt;(&lt;span class=&quot;pl-s1&quot;&gt;fs&lt;/span&gt;.&lt;span class=&quot;pl-en&quot;&gt;getClass&lt;/span&gt;());
+        }
+        &lt;span class=&quot;pl-c&quot;&gt;// return false if the file system is not HDFS and does not implement LeaseRecoverable.&lt;/span&gt;
+        &lt;span class=&quot;pl-k&quot;&gt;return&lt;/span&gt; &lt;span class=&quot;pl-c1&quot;&gt;false&lt;/span&gt;;
+        }&lt;/pre&gt;&lt;/div&gt;
+        &lt;p dir=&quot;auto&quot;&gt;실제로 죽은 RegionServer의 복구에는 영향이 없습니다. 문제는 죽은 것으로 판정됐지만 실제로는 살아 있는 RegionServer입니다. 살아 있는 RegionServer는 ZooKeeper 세션 만료를 알아채거나 HMaster에 주기적으로 보내는 보고에서 죽은 서버라는 응답을 받으면 스스로 중단합니다. 다만 중단 전까지는 쓰기 요청을 더 받을 수 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HDFS에서는 lease가 회수돼 판정 이후에 받은 쓰기 요청의 sync가 실패합니다. 하지만 JuiceFS에서는 HBase가 lease 회수를 요청하지 않으므로, 코드상 sync가 성공하고 클라이언트가 성공 응답을 받습니다. 그런데 split 담당 RegionServer가 WAL을 끝까지 읽은 뒤에 추가된 쓰기 기록은 복구 대상에 포함되지 않으므로, 클라이언트가 성공 응답을 받은 데이터가 복구되지 않을 수 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;죽은 것으로 판정된 RegionServer의 쓰기를 막는 장치는 sync 비용과 상관없이 따로 필요합니다. JuiceFS가 Hadoop의 &lt;code class=&quot;notranslate&quot;&gt;LeaseRecoverable&lt;/code&gt; 인터페이스(&lt;code class=&quot;notranslate&quot;&gt;recoverLease&lt;/code&gt;, &lt;code class=&quot;notranslate&quot;&gt;isFileClosed&lt;/code&gt;)를 구현하면, 위 코드처럼 HBase는 HDFS에서와 동일하게 lease 회수를 요청합니다. 다만 인터페이스 구현만으로는 부족하고, 메타데이터 엔진이 죽은 것으로 판정된 서버의 쓰기를 실제로 차단해야 합니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot;&gt;sync 지연이 쓰기 처리량에 미치는 영향&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;앞의 &lt;code class=&quot;notranslate&quot;&gt;dd&lt;/code&gt; 측정에서 JuiceFS의 sync 1회에 소요되는 시간은 HDFS의 약 130배였습니다. 하지만 쓰기 처리량이 130분의 1로 비례해 감소하는 것은 아닙니다. HBase의 WAL은 sync를 기다리는 쓰기 요청이 여러 개 쌓여 있으면 한 번의 sync로 함께 처리합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;그래도 처리량에는 상한이 있습니다. handler는 쓰기 요청을 처리할 때 그 요청의 WAL sync가 끝날 때까지 기다립니다. 그래서 동시에 sync를 기다릴 수 있는 쓰기 요청은 handler 수를 넘지 못합니다. 처리량 상한은 handler 수를 WAL sync 1회의 지연으로 나눈 값입니다. 예를 들어 handler가 100개이고 sync 1회에 100ms가 걸리면, 1초에 처리할 수 있는 쓰기 요청은 아무리 많아도 1,000개입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;즉, handler 수가 같다면 sync 지연이 길수록 처리량의 상한은 낮아집니다. sync 1회가 HDFS의 100배 넘게 걸리는 JuiceFS에서는 여러 요청을 한 번의 sync로 묶어도 처리량 저하를 피하기 어렵습니다. 실제로 앞의 RegionServer 지표에서 쓰기 처리량은 HDFS의 약 800분의 1이었습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;Ceph RBD는 sync 지연이 HDFS와 동일한 수준입니다. 그러나 RWO 볼륨은 한 번에 한 노드에서만 쓸 수 있어, RegionServer가 죽으면 다른 노드의 Pod에서 그 WAL을 읽을 수 없습니다. 따라서 조건 3을 만족하지 못해 WAL 저장소로 사용할 수 없습니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;HFile은 JuiceFS, WAL은 HDFS&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;JuiceFS가 WAL 저장소의 조건을 만족하지 못하므로, 우리 환경에서 WAL을 둘 저장소로는 HDFS가 남습니다. 다만 HDFS에 모든 데이터를 저장하지는 않습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HFile은 크고 한번 쓰면 바뀌지 않습니다. 클라이언트의 쓰기 요청마다 sync를 기다리는 WAL과 달리, HFile은 flush나 compaction 때 큰 파일을 한 번에 쓰므로 오브젝트 스토리지 위의 JuiceFS에 저장해도 sync 비용이 문제가 되지 않습니다. 큰 파일을 순차로 기록하는 작업에서는 JuiceFS의 처리량이 HDFS보다 높기도 합니다(참고: &lt;a href=&quot;https://d2.naver.com/helloworld/5215257&quot; rel=&quot;nofollow&quot;&gt;JuiceFS: 오브젝트 스토리지를 활용하는 HDFS 호환 분산 파일 시스템&lt;/a&gt;). 그래서 HFile은 JuiceFS에 저장하고, WAL만 WAL 전용 소규모 HDFS에 저장합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HBase는 HFile과 WAL을 서로 다른 파일 시스템에 저장할 수 있습니다. &lt;code class=&quot;notranslate&quot;&gt;hbase.wal.dir&lt;/code&gt;을 설정하면 WAL 파일 시스템을 &lt;code class=&quot;notranslate&quot;&gt;hbase.rootdir&lt;/code&gt;과 따로 지정할 수 있습니다. 그림 4는 HFile과 WAL을 서로 다른 파일 시스템에 두는 이 구성을 보여 줍니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B0%95%EB%AF%BC%EC%9A%B0%2Ffiles%2Ffigure4.png&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B0%95%EB%AF%BC%EC%9A%B0%2Ffiles%2Ffigure4.png&quot; alt=&quot;HFile은 JuiceFS에, WAL은 WAL 전용 소규모 HDFS에 두는 구성&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;그림 4 HFile은 JuiceFS에, WAL은 WAL 전용 소규모 HDFS에 두는 구성&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HDFS는 WAL만 저장하므로 소규모로 구성해도 됩니다. WAL은 MemStore가 flush된 이후에는 더 이상 필요하지 않습니다. RegionServer는 WAL 파일 하나에 계속 데이터를 쓰다가 일정 크기가 되면 그 파일을 닫고 새 파일에 데이터를 씁니다. 닫힌 WAL 파일은 파일 안의 쓰기 기록이 모두 MemStore에서 HFile로 flush되면 &lt;code class=&quot;notranslate&quot;&gt;oldWALs/&lt;/code&gt;로 옮겨집니다. replication을 사용하지 않는 경우, HMaster는 &lt;code class=&quot;notranslate&quot;&gt;oldWALs/&lt;/code&gt;의 파일 중 &lt;code class=&quot;notranslate&quot;&gt;hbase.master.logcleaner.ttl&lt;/code&gt;(기본값 10분)이 지난 파일을 삭제합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;또한 RegionServer가 가진 WAL 파일 수가 &lt;code class=&quot;notranslate&quot;&gt;hbase.regionserver.maxlogs&lt;/code&gt;를 넘으면, HBase는 가장 오래된 WAL 파일에 아직 flush되지 않은 쓰기 기록이 남아 있는 region을 강제로 flush해 WAL 파일 수를 감소시킵니다. 그래서 HDFS에 남는 WAL은 일정 크기 이하로 유지됩니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;결국 HDFS에 남는 WAL은 아직 flush되지 않은 최근 쓰기를 담은 파일과, TTL이 지나기를 기다리는 &lt;code class=&quot;notranslate&quot;&gt;oldWALs/&lt;/code&gt;의 파일뿐입니다. 반면 HFile은 테이블 데이터 전체를 저장하고 있습니다. 따라서 WAL 데이터를 저장할 HDFS에는 큰 용량이 필요하지 않습니다. 대신 sync 지연이 짧고 여러 노드가 같은 파일을 볼 수 있어야 합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;검토한 구성에서는 HBase 클러스터마다 소규모 HDFS를 따로 실행합니다. 따라서 공용 HDFS의 NameNode 부하가 HBase에 영향을 주던 문제도 해결됩니다. HDFS의 역할을 WAL만 저장하는 소규모 저장소로 축소해 운영 부담도 줄일 수 있습니다. 검토한 구성에서 RegionServer를 강제 종료하는 실험을 반복했고, 모든 실험에서 클라이언트 요청 실패 없이 복구가 완료됐습니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot;&gt;마치며&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;우리 환경에서 네 조건을 모두 만족하는 저장소는 HDFS였습니다. JuiceFS는 여러 노드가 같은 파일을 보는 공유 파일 시스템이고, JuiceFS Hadoop SDK 기본 설정(&lt;code class=&quot;notranslate&quot;&gt;juicefs.writeback=false&lt;/code&gt;)에서는 sync 응답이 실제 저장을 뜻합니다. 하지만 sync마다 오브젝트 스토리지 업로드 완료를 대기해야 하므로, 사내 오브젝트 스토리지에서는 sync 1회의 비용이 HDFS의 약 130배였습니다. 또 lease 회수가 없어 죽은 것으로 판정된 RegionServer의 쓰기를 차단하지 못합니다. 이 문제는 sync 비용이 감소하더라도 남습니다. Ceph RBD는 sync 비용이 HDFS와 동일한 수준이지만, 한 노드에서만 사용할 수 있어 공유 파일 시스템이 아닙니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;WAL은 크기가 작은 데이터를 자주 sync하고, RegionServer가 죽으면 다른 노드가 WAL 파일을 열어 복구해야 합니다. 반면 HFile은 큰 파일을 한 번에 쓰므로 JuiceFS에 둬도 sync 비용이 문제가 되지 않습니다. 따라서 WAL은 WAL 전용 소규모 HDFS에, HFile은 JuiceFS에 저장하는 구성으로 HBase를 Kubernetes에서 운영하려고 합니다. JuiceFS 문서도 같은 방식의 구성을 권장합니다(참고: &lt;a href=&quot;https://juicefs.com/docs/community/hadoop_java_sdk/#hbase&quot; rel=&quot;nofollow&quot;&gt;Use JuiceFS on Hadoop Ecosystem&lt;/a&gt;). HDFS의 역할이 WAL 저장으로 줄어드는 만큼 NameNode 부하와 운영 부담도 함께 줄어들 것으로 기대합니다. Kubernetes에서 HBase를 운영하려는 팀이 저장소를 고를 때 이 검토가 참고가 되기를 바랍니다.&lt;/p&gt;&lt;/body&gt;&lt;/html&gt;
+      </content:encoded>
+    </item>
+    <item>
+      <title>한 몸에서 이웃으로: Cilium에서 분리해 eBPF로 다시 만든 n3r Egress Gateway</title>
+      <link>https://d2.naver.com/helloworld/1793962</link>
+      <guid>https://d2.naver.com/helloworld/1793962</guid>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
+      <content:encoded>
+        &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
+        &lt;!-- SE_DOC_HEADER_START --&gt;
+        
+        &lt;!-- SE_DOC_HEADER_END --&gt;
+        &lt;div class=&quot;se-main-container&quot;&gt;
+        &lt;div class=&quot;se-component se-text se-l-default&quot; id=&quot;SE-7dfa184b-1776-46fd-8412-20f5bda43d42&quot;&gt;
+        &lt;div class=&quot;se-component-content&quot;&gt;
+        &lt;div class=&quot;se-section se-section-text se-l-default&quot;&gt;
+        &lt;div class=&quot;se-module se-module-text&quot;&gt;
+        &lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-63ef2c64-abbf-4509-92b1-b1898885c6f6&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare   &quot; id=&quot;SE-6bd82107-9c45-4989-a815-af8fca043f8f&quot;&gt;&lt;b&gt;네이버 사내 기술 교류 행사인 NAVER Engineering Day 10th 에서 발표되었던 세션을 공개합니다.&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
+        &lt;!-- } SE-TEXT --&gt;&lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-91df393e-1d65-48d5-912c-b7d2e9a26059&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare   &quot; id=&quot;SE-5683ae66-aa32-4e1f-a892-5cfd48485ad0&quot;&gt;&lt;b&gt;​&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
+        &lt;!-- } SE-TEXT --&gt;
+        &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;script type=&quot;text/data&quot; class=&quot;__se_module_data&quot; data-module-v2=&apos;{&quot;type&quot;: &quot;v2_text&quot;, &quot;id&quot;: &quot;SE-7dfa184b-1776-46fd-8412-20f5bda43d42&quot;, &quot;data&quot;: {&quot;ctype&quot;: &quot;text&quot;  }}&apos;&gt;&lt;/script&gt;
+        &lt;/div&gt;                &lt;div class=&quot;se-component se-oembed se-l-default&quot; id=&quot;SE-6372055a-c668-453f-bf86-47c62620e5fb&quot;&gt;
+        &lt;div class=&quot;se-component-content se-component-content-fit&quot;&gt;
+        &lt;div class=&quot;se-section se-section-oembed se-section-align- se-l-default&quot;&gt;
+        &lt;div class=&quot;se-module se-module-oembed se-is-progress&quot; style=&quot;padding-top: 56.2429696287964%;&quot;&gt;&lt;/div&gt;
+        &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;script type=&quot;text/data&quot; class=&quot;__se_module_data&quot; data-module=&apos;{&quot;type&quot;:&quot;v2_oembed&quot;, &quot;id&quot; :&amp;quot;SE-6372055a-c668-453f-bf86-47c62620e5fb&amp;quot;, &quot;data&quot; : { &quot;html&quot;: &amp;quot;&amp;lt;iframe src&amp;#x3D;\&amp;quot;https://clip-viewer.naver.com/oembed/?mediaId&amp;#x3D;874762F1846428A547A3021DC9E8493B2099&amp;amp;mediaType&amp;#x3D;LONG_FORM&amp;amp;serviceType&amp;#x3D;CLIP\&amp;quot; title&amp;#x3D;\&amp;quot;NAVER Clip\&amp;quot; style&amp;#x3D;\&amp;quot;width:100%\&amp;quot; height&amp;#x3D;\&amp;quot;500\&amp;quot; frameborder&amp;#x3D;\&amp;quot;0\&amp;quot; scrolling&amp;#x3D;\&amp;quot;no\&amp;quot; allow&amp;#x3D;\&amp;quot;web-share\&amp;quot;&amp;gt;&amp;lt;/iframe&amp;gt;&amp;quot;, &quot;originalWidth&quot; : &quot;889&quot;, &quot;originalHeight&quot; : &quot;500&quot;, &quot;contentMode&quot; : &amp;quot;fit&amp;quot;, &quot;description&quot;: &amp;quot;일시적인 오류가 발생하였습니다. 잠시 후 다시 시도해주세요. 슈카월드 최상위 창작자 Follow 현명한 현대차 매도 시점은? 현명한 현대차 매도 시점은? ... 더보기 100 4 Share&amp;quot;, &quot;inputUrl&quot;: &amp;quot;https://m.naver.com/shorts/?seedMediaId&amp;#x3D;874762F1846428A547A3021DC9E8493B2099&amp;amp;serviceType&amp;#x3D;CLIP&amp;quot;, &quot;thumbnailUrl&quot; : &amp;quot;https://clip-service-phinf.pstatic.net/MjAyNjEyMDlfMTY2/MDAxNzk2Nzk4ODk0NzQw.fE3EvhTMhWtvcSZ5qNFTalOJMcpJah1IvfR3UDmkIu0g.19tlWdBLAaEnvevdEdh8gVMzi47Hml17SGVKnuiSCIkg.PNG/image.png&amp;quot;, &quot;thumbnailHeight&quot; : &quot;101&quot;, &quot;thumbnailWidth&quot; : &quot;180&quot;, &quot;title&quot;: &amp;quot;한 몸에서 이웃으로: Cilium에서 분리해 eBPF 다시 만든 n3r Egress Gateway\n\n(네이버 사내 기술 교류 행사인 NAVER Engineering Day 10th 에서 발표되었던 세션을 공개합니다.)\n\n[발표 내용]\nn3r Egress Gateway를 eBPF로 다시 만들며 내린 설계 결정과 검증 방법, 그리고 그 과정에서 얻은 교훈을 공유합니다.\n\n[발표 대상]\n- Kubernetes 네트워크나 CNI를 운영하는 분\n- eBPF로 datapath를 직접 만들 계획이 있는 분\n- 오픈소스를 포크해서 쓰는 비용을 고민하는 분\n\n[목차]\n- n3r, Egress Gateway가 필요한 이유\n- Cilium Egress Gateway를 쓰지 않은 이유, port sharding + BGP/ECMP HA, reverse DSR\n- 오픈소스 포크 방식의 비용, 독립된 eBPF 스택과 multi-prog 실현 가능성\n- 문제 1: NAT 엔트리를 어떤 map에 둘 것인가 (HASH vs LRU)\n- 문제 2: 언제, 누가 지울 것인가 (eager GC, TCP state machine)\n- 문제 3: 빈 port를 빨리 찾는 lookup 알고리즘, 최악의 경우 보장\n- 문제 4: 이벤트 전달, perfbuf vs ringbuf 측정과 커널 벤치마크 기여&amp;quot;, &quot;providerUrl&quot;: &amp;quot;https://clip-viewer.naver.com/&amp;quot;, &quot;providerName&quot;: &amp;quot;NAVER Clip&amp;quot;, &quot;align&quot;: &amp;quot;&amp;quot;, &quot;type&quot; : &amp;quot;video&amp;quot; }}&apos; data-module-v2=&apos;{&quot;type&quot;:&quot;v2_oembed&quot;, &quot;id&quot; :&amp;quot;SE-6372055a-c668-453f-bf86-47c62620e5fb&amp;quot;, &quot;data&quot; : { &quot;html&quot;: &amp;quot;&amp;lt;iframe src&amp;#x3D;\&amp;quot;https://clip-viewer.naver.com/oembed/?mediaId&amp;#x3D;874762F1846428A547A3021DC9E8493B2099&amp;amp;mediaType&amp;#x3D;LONG_FORM&amp;amp;serviceType&amp;#x3D;CLIP\&amp;quot; title&amp;#x3D;\&amp;quot;NAVER Clip\&amp;quot; style&amp;#x3D;\&amp;quot;width:100%\&amp;quot; height&amp;#x3D;\&amp;quot;500\&amp;quot; frameborder&amp;#x3D;\&amp;quot;0\&amp;quot; scrolling&amp;#x3D;\&amp;quot;no\&amp;quot; allow&amp;#x3D;\&amp;quot;web-share\&amp;quot;&amp;gt;&amp;lt;/iframe&amp;gt;&amp;quot;, &quot;originalWidth&quot; : &quot;889&quot;, &quot;originalHeight&quot; : &quot;500&quot;, &quot;contentMode&quot; : &amp;quot;fit&amp;quot;, &quot;description&quot;: &amp;quot;일시적인 오류가 발생하였습니다. 잠시 후 다시 시도해주세요. 슈카월드 최상위 창작자 Follow 현명한 현대차 매도 시점은? 현명한 현대차 매도 시점은? ... 더보기 100 4 Share&amp;quot;, &quot;inputUrl&quot;: &amp;quot;https://m.naver.com/shorts/?seedMediaId&amp;#x3D;874762F1846428A547A3021DC9E8493B2099&amp;amp;serviceType&amp;#x3D;CLIP&amp;quot;, &quot;thumbnailUrl&quot; : &amp;quot;https://clip-service-phinf.pstatic.net/MjAyNjEyMDlfMTY2/MDAxNzk2Nzk4ODk0NzQw.fE3EvhTMhWtvcSZ5qNFTalOJMcpJah1IvfR3UDmkIu0g.19tlWdBLAaEnvevdEdh8gVMzi47Hml17SGVKnuiSCIkg.PNG/image.png&amp;quot;, &quot;thumbnailHeight&quot; : &quot;101&quot;, &quot;thumbnailWidth&quot; : &quot;180&quot;, &quot;title&quot;: &amp;quot;한 몸에서 이웃으로: Cilium에서 분리해 eBPF 다시 만든 n3r Egress Gateway\n\n(네이버 사내 기술 교류 행사인 NAVER Engineering Day 10th 에서 발표되었던 세션을 공개합니다.)\n\n[발표 내용]\nn3r Egress Gateway를 eBPF로 다시 만들며 내린 설계 결정과 검증 방법, 그리고 그 과정에서 얻은 교훈을 공유합니다.\n\n[발표 대상]\n- Kubernetes 네트워크나 CNI를 운영하는 분\n- eBPF로 datapath를 직접 만들 계획이 있는 분\n- 오픈소스를 포크해서 쓰는 비용을 고민하는 분\n\n[목차]\n- n3r, Egress Gateway가 필요한 이유\n- Cilium Egress Gateway를 쓰지 않은 이유, port sharding + BGP/ECMP HA, reverse DSR\n- 오픈소스 포크 방식의 비용, 독립된 eBPF 스택과 multi-prog 실현 가능성\n- 문제 1: NAT 엔트리를 어떤 map에 둘 것인가 (HASH vs LRU)\n- 문제 2: 언제, 누가 지울 것인가 (eager GC, TCP state machine)\n- 문제 3: 빈 port를 빨리 찾는 lookup 알고리즘, 최악의 경우 보장\n- 문제 4: 이벤트 전달, perfbuf vs ringbuf 측정과 커널 벤치마크 기여&amp;quot;, &quot;providerUrl&quot;: &amp;quot;https://clip-viewer.naver.com/&amp;quot;, &quot;providerName&quot;: &amp;quot;NAVER Clip&amp;quot;, &quot;align&quot;: &amp;quot;&amp;quot;, &quot;type&quot; : &amp;quot;video&amp;quot; }}&apos;&gt;&lt;/script&gt;
+        &lt;/div&gt;
+        
+        &lt;div class=&quot;se-component se-text se-l-default&quot; id=&quot;SE-d72dabc4-4d20-4621-aa01-8fd0523146b6&quot;&gt;
+        &lt;div class=&quot;se-component-content&quot;&gt;
+        &lt;div class=&quot;se-section se-section-text se-l-default&quot;&gt;
+        &lt;div class=&quot;se-module se-module-text&quot;&gt;
+        &lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-5c95c95b-cbb3-4c98-9534-32073d68f8f8&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare   &quot; id=&quot;SE-98d7c755-f088-4dd2-a111-feeaded66425&quot;&gt;&lt;b&gt;​&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
+        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-a9725d0c-5ead-4919-89a0-6dd6335fd1b3&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare   &quot; id=&quot;SE-e1f753ad-85e9-496f-948f-8c2fb85096e7&quot;&gt;&lt;b&gt;발표 내용&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
+        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-392de8c7-c61b-456d-8a78-43b71dbd7e71&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-42260572-d5b4-4634-ac15-d4df8c9901a6&quot;&gt;네이버 컨테이너 플랫폼 n3r의 Egress Gateway는 원래 Cilium 포크 안에 들어 있었습니다. Cilium 버전을 올릴 때마다 수정한 코드의 diff를 전부 검토해야 했고, 장애가 나면 Cilium 문제인지 우리 코드 문제인지 가르기 어려웠으며, eBPF verifier의 instruction 한계 때문에 기능을 넣기도 힘들었습니다. 그래서 Cilium은 CNI로 그대로 두고, 그 옆에 독립된 eBPF datapath(tcx multi-prog)로 Egress Gateway를 처음부터 다시 만들었습니다.&lt;/span&gt;&lt;/p&gt;
+        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-20e730ec-0023-41b0-a119-3b49facb714f&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-2f5659fc-7246-4d3d-81bb-90771d42e98c&quot;&gt;​&lt;/span&gt;&lt;/p&gt;
+        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-fd1d3c19-1a73-4603-ae7c-9755a18024c5&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-952b8ed1-9cb4-44d6-89a4-335f57c20683&quot;&gt;이 영상은 레퍼런스 없이 바닥부터 만들며 내려야 했던 설계 결정 네 가지와, 그 결정이 맞는지 확인한 검증 과정을 다룹니다.&lt;/span&gt;&lt;/p&gt;
+        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-19ecbce6-f32e-4251-adb7-daf6bbb67910&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-b295aa94-7603-4897-b06a-aee85a1e0dfe&quot;&gt;​&lt;/span&gt;&lt;/p&gt;
+        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-36cf03ce-c24a-4a1e-9ac9-852633be3ec0&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-85fe4aa7-f7dd-427a-bd54-fbc6e0dbe4a2&quot;&gt;&lt;b&gt;발표 대상&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
+        &lt;ul class=&quot;se-text-list se-text-list-type-bullet-disc&quot;&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-de4fc5bf-eff8-451f-a4b0-680c463a7f5c&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-9e423c8a-facf-4c5d-a42a-c399dcaf3390&quot;&gt;Kubernetes 네트워크나 CNI를 운영하는 분&lt;/span&gt;&lt;/p&gt;
+        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-3142cd54-7b9b-43f0-a3c1-9ee9bd17b8a8&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-24ecc5f6-7682-4571-9d8f-4b72896247ff&quot;&gt;eBPF로 datapath를 직접 만들 계획이 있는 분&lt;/span&gt;&lt;/p&gt;
+        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;line-height:1.8;&quot; id=&quot;SE-fc75f40c-8dcc-4817-a4ac-5cb1a2f584c6&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-3cbf846b-a9f0-446a-827f-de32097f4054&quot;&gt;오픈소스를 포크해서 쓰는 비용을 고민하는 분&lt;/span&gt;&lt;/p&gt;
+        &lt;/li&gt;&lt;/ul&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-da3e54f4-57a3-4e8e-a413-0a540be868ef&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-7a8e0488-69e3-4e54-965f-58df22df7469&quot;&gt;​&lt;/span&gt;&lt;/p&gt;
+        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-a0d20f62-04d6-468e-88b7-049880e2d600&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-d86c248d-1e9e-4f15-ac76-8eda05209975&quot;&gt;&lt;b&gt;목차&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
+        &lt;ul class=&quot;se-text-list se-text-list-type-bullet-disc&quot;&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-d0aae406-48b6-401d-9366-3242ac420663&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-8bca05dc-56d1-4010-a49f-d6a33f4318b9&quot;&gt;n3r, Egress Gateway가 필요한 이유&lt;/span&gt;&lt;/p&gt;
+        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-14ffde92-aef2-489c-9a2c-0d08695ff5e3&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-6934aaf7-1856-495b-9d3a-f5e970e89301&quot;&gt;Cilium Egress Gateway를 쓰지 않은 이유, port sharding + BGP/ECMP HA, reverse DSR&lt;/span&gt;&lt;/p&gt;
+        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-eb6ff529-6bd6-48af-aa0b-a690d7a3aa54&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-1fb1f28b-2ccb-4ada-a644-8bbea4b94ebc&quot;&gt;오픈소스 포크 방식의 비용, 독립된 eBPF 스택과 multi-prog 실현 가능성&lt;/span&gt;&lt;/p&gt;
+        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-c097cb81-ddf9-4c91-b427-cfd5352a3011&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-ac3007fd-103c-4d45-bc95-f6fb1b2b3690&quot;&gt;문제 1: NAT 엔트리를 어떤 map에 둘 것인가 (HASH vs LRU)&lt;/span&gt;&lt;/p&gt;
+        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-880395ce-01e7-4c59-ae79-af1624b4069d&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-ddcac788-e4de-4438-8fd1-738c9aff6a52&quot;&gt;문제 2: 언제, 누가 지울 것인가 (eager GC, TCP state machine)&lt;/span&gt;&lt;/p&gt;
+        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-44265d87-41d1-425d-90f5-1e315a5b5b67&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-d58eb522-426f-433e-b1df-d9425504399b&quot;&gt;문제 3: 빈 port를 빨리 찾는 lookup 알고리즘, 최악의 경우 보장&lt;/span&gt;&lt;/p&gt;
+        &lt;/li&gt;&lt;li class=&quot;se-text-list-item&quot; &gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-5e27c5e4-a1a8-446f-b941-7948bab04c3e&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-db9ed933-f4ca-437c-af55-c174001ba504&quot;&gt;문제 4: 이벤트 전달, perfbuf vs ringbuf 측정과 커널 벤치마크 기여&lt;/span&gt;&lt;/p&gt;
+        &lt;/li&gt;&lt;/ul&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-87269f5d-a74f-4c8a-b146-68b3595c97c2&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-474f5e24-eaca-4524-96b7-f8b207427e4f&quot;&gt;​&lt;/span&gt;&lt;/p&gt;
+        &lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-2474bf80-cfb2-49bd-9246-0f07f24668fe&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs- se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-b02e160e-ffa6-4a58-8878-8d880b96a8e5&quot;&gt;​&lt;/span&gt;&lt;/p&gt;
+        &lt;!-- } SE-TEXT --&gt;
+        &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;script type=&quot;text/data&quot; class=&quot;__se_module_data&quot; data-module-v2=&apos;{&quot;type&quot;: &quot;v2_text&quot;, &quot;id&quot;: &quot;SE-d72dabc4-4d20-4621-aa01-8fd0523146b6&quot;, &quot;data&quot;: {&quot;ctype&quot;: &quot;text&quot;  }}&apos;&gt;&lt;/script&gt;
+        &lt;/div&gt;                &lt;div class=&quot;se-component se-table se-l-table_layout5&quot; id=&quot;SE-dedf410a-3201-437f-9a04-cdfa7393b00e&quot;&gt;
+        &lt;div class=&quot;se-component-content&quot;&gt;
+        &lt;div class=&quot;se-section se-section-table se-l-table_layout5 se-section-align-left&quot; style=&quot;width: 99.0%;&quot;&gt;
+        &lt;div class=&quot;se-table-container&quot;&gt;
+        &lt;table class=&quot;se-table-content&quot; style=&quot;&quot;&gt;
+        &lt;tbody&gt;&lt;tr class=&quot;se-tr&quot;&gt;&lt;td class=&quot;se-cell&quot; colspan=&quot;1&quot; rowspan=&quot;1&quot; style=&quot;width: 100.0%; height: 43.0px; &quot;&gt;
+        &lt;div class=&quot;se-module se-module-text&quot;&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-2aa17e7b-6dbf-4713-bbc1-c8b8472bdf55&quot;&gt;&lt;span style=&quot;&quot; class=&quot;se-fs- se-ff-nanumsquare   &quot; id=&quot;SE-4b4c72c5-4b52-4553-bedf-d125d329e49b&quot;&gt;&lt;b&gt;◎ NAVER Engineering Day란?&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
+        &lt;/div&gt;&lt;div class=&quot;se-module se-module-text&quot;&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-c548d269-4c4f-4d32-a235-25586502aa77&quot;&gt;&lt;span style=&quot;&quot; class=&quot;se-fs- se-ff-nanumsquare   &quot; id=&quot;SE-af390a07-636c-40dd-ba4c-c6593da718da&quot;&gt;&lt;b&gt;​&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
+        &lt;/div&gt;&lt;div class=&quot;se-module se-module-text&quot;&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-edfeae06-d9e9-447d-8153-454f06c06640&quot;&gt;&lt;span style=&quot;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare   &quot; id=&quot;SE-b8667925-9e75-4628-b58a-91cc4c05ccb6&quot;&gt;NAVER에서는 사내 개발 경험과 기술 트렌드를 교류를 할 수 있는 프로그램이 많이 있습니다. 그중 이제는 매회 평균 100개 이상의 발표가 이루어지는 NAVER Engineering Day를 빼놓을 수 없는데요.&lt;/span&gt;&lt;/p&gt;
+        &lt;/div&gt;&lt;div class=&quot;se-module se-module-text&quot;&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-44d5750c-5082-434f-9ce8-8114e0337701&quot;&gt;&lt;span style=&quot;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare   &quot; id=&quot;SE-978025c6-583e-4834-8ed2-ea9328fff620&quot;&gt;2016년부터 시작된 ENGINEERING DAY는 실무에서의 기술 개발 경험과 새로운 기술과 플랫폼 도입 시 유용하게 활용될 수 있는 팁 등을 공유하며 서로 배우고 성장하는 네이버의 대표적인 사내 개발자 행사입니다.(&lt;/span&gt;&lt;span style=&quot;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare   &quot; id=&quot;SE-adc27b27-0a38-4d1e-8177-e80358cb0272&quot;&gt;&lt;a href=&quot;https://d2.naver.com/news/0907869&quot; class=&quot;se-link __se_link&quot; data-linktype=&quot;text&quot; data-linkdata=&apos;{&quot;id&quot;: &quot;SE-adc27b27-0a38-4d1e-8177-e80358cb0272&quot;, &quot;link&quot;: &quot;https://d2.naver.com/news/0907869&quot;}&apos; target=&quot;_blank&quot;&gt;관련 포스팅 보기&lt;/a&gt;&lt;/span&gt;&lt;span style=&quot;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare   &quot; id=&quot;SE-bbeecb27-49c4-4396-a441-f8f6bb896cc2&quot;&gt;)&lt;/span&gt;&lt;/p&gt;
+        &lt;/div&gt;&lt;div class=&quot;se-module se-module-text&quot;&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-bd3710bd-4918-4f7e-9e11-cc8227ec10c3&quot;&gt;&lt;span style=&quot;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare   &quot; id=&quot;SE-bd5a54a7-48d8-4b13-946f-04046a42f675&quot;&gt;올해 진행된 NAVER Engineering Day의 일부 세션을 공개합니다.&lt;/span&gt;&lt;/p&gt;
+        &lt;/div&gt;
+        
+        &lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;
+        &lt;/table&gt;
+        &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;script type=&quot;text/data&quot; class=&quot;__se_module_data&quot; data-module=&apos;{&quot;type&quot;:&quot;v2_table&quot;, &quot;id&quot; : &quot;SE-dedf410a-3201-437f-9a04-cdfa7393b00e&quot;, &quot;data&quot;: { &quot;columnCount&quot; : &quot;1&quot; }}&apos; data-module-v2=&apos;{&quot;type&quot;: &quot;v2_table&quot;, &quot;id&quot;: &quot;SE-dedf410a-3201-437f-9a04-cdfa7393b00e&quot;, &quot;data&quot;: {&quot;ctype&quot;: &quot;table&quot;, &quot;columnCount&quot;: &quot;1&quot;  }}&apos;&gt;&lt;/script&gt;
+        &lt;/div&gt;                &lt;div class=&quot;se-component se-text se-l-default&quot; id=&quot;SE-12a0bb81-432e-43a3-93b5-12a6c552ac50&quot;&gt;
+        &lt;div class=&quot;se-component-content&quot;&gt;
+        &lt;div class=&quot;se-section se-section-text se-l-default&quot;&gt;
+        &lt;div class=&quot;se-module se-module-text&quot;&gt;
+        &lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-ac9ab5ab-6ec1-4a40-a912-10ecd95b8c03&quot;&gt;&lt;span style=&quot;color:#000000;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-d356151b-1649-4f88-8f1a-128733e5bc96&quot;&gt;&lt;b&gt;​&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
+        &lt;!-- } SE-TEXT --&gt;&lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-835549a3-02a7-48aa-93c9-228d7ad6bd3e&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-a465b0b7-d351-49d2-813f-cb458154ac3c&quot;&gt;&lt;b&gt;[동영상 제공 채널 안내]&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
+        &lt;!-- } SE-TEXT --&gt;&lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-3728497e-5386-49ab-9bdf-bab5a3967dfa&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-a72062fc-a61e-4ce4-a1a1-43ff50667a01&quot;&gt;네이버 TV 서비스 종료로 인해 기존 네이버 TV 채널을 &lt;/span&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-0eb10664-7475-4ae8-989a-5ad678430376&quot;&gt;&lt;b&gt;클립(&lt;/b&gt;&lt;/span&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-6fcd24da-4b31-4a29-ad10-4d5d26d7409e&quot;&gt;&lt;a href=&quot;https://clip.naver.com/@devrel_d2?tab&amp;#x3D;all&amp;amp;filter&amp;#x3D;all&quot; class=&quot;se-link __se_link&quot; data-linktype=&quot;text&quot; data-linkdata=&apos;{&quot;id&quot;: &quot;SE-6fcd24da-4b31-4a29-ad10-4d5d26d7409e&quot;, &quot;link&quot;: &quot;https://clip.naver.com/@devrel_d2?tab&amp;#x3D;all&amp;amp;#38;filter&amp;#x3D;all&quot;}&apos; target=&quot;_blank&quot;&gt;&lt;b&gt;@devrel_d2&lt;/b&gt;&lt;/a&gt;&lt;/span&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare  se-style-unset &quot; id=&quot;SE-3945407c-6b8e-4f90-abf0-cac887dc6a85&quot;&gt;&lt;b&gt;)으로 이동하였습니다.&lt;/b&gt;&lt;/span&gt;&lt;/p&gt;
+        &lt;!-- } SE-TEXT --&gt;&lt;!-- SE-TEXT { --&gt;&lt;p class=&quot;se-text-paragraph se-text-paragraph-align- &quot; style=&quot;&quot; id=&quot;SE-2bc160b1-e017-49ae-9f5c-10b38b60f777&quot;&gt;&lt;span style=&quot;color:#000000;background-color:#ffffff;&quot; class=&quot;se-fs-fs13 se-ff-nanumsquare se-weight-unset se-style-unset &quot; id=&quot;SE-b42523db-4d72-4e9a-8369-390d104ff353&quot;&gt;앞으로도 많은 관심과 팔로우 부탁드리겠습니다.&lt;/span&gt;&lt;/p&gt;
+        &lt;!-- } SE-TEXT --&gt;
+        &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;/div&gt;
+        &lt;script type=&quot;text/data&quot; class=&quot;__se_module_data&quot; data-module-v2=&apos;{&quot;type&quot;: &quot;v2_text&quot;, &quot;id&quot;: &quot;SE-12a0bb81-432e-43a3-93b5-12a6c552ac50&quot;, &quot;data&quot;: {&quot;ctype&quot;: &quot;text&quot;  }}&apos;&gt;&lt;/script&gt;
+        &lt;/div&gt;    &lt;/div&gt;
+        &lt;/div&gt;
+      </content:encoded>
+    </item>
     <item>
       <title>에이전트, 개념부터 같이 정리해봐요 - 워크플로와 하네스, 도구</title>
       <link>https://d2.naver.com/helloworld/3643442</link>
       <guid>https://d2.naver.com/helloworld/3643442</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;2025년부터는 &apos;에이전트&apos;, 2026년 들어서는 &apos;하네스(harness)&apos;라는 말을 저와 동료들이 일상에서 아무렇지 않게 쓰고 있습니다. 그런데 대화를 이어 가다 보면 각자 머릿속에 그리는 그림이 다르다는 것을 여러 번 느꼈습니다. 누구는 루프를, 누구는 챗봇을, 누구는 자동화 파이프라인을 떠올렸습니다. 에이전트 아키텍처 스터디를 하면서 가장 자주 부딪힌 것도 결국 용어 문제였습니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;이 용어들이 어딘가에 공통의 개념으로 정리되어 있는지 찾아봤지만, 제가 찾은 범위에서는 없었습니다. 같은 개념을 업체나 글마다 다르게 부르기도 했습니다. 그래서 정답을 제시하기보다 각 용어가 무엇을 가리키는지 같이 맞춰 보고 싶었습니다. 기준을 한 번 꺼내 놓고 맞춰 두면 이후 논의가 훨씬 수월해질 것 같았습니다.&lt;/p&gt;
@@ -424,7 +692,7 @@
       <title>JuiceFS P2P 워밍업 - GPU 노드들이 캐시를 서로 나눠 채우게 하기</title>
       <link>https://d2.naver.com/helloworld/9583491</link>
       <guid>https://d2.naver.com/helloworld/9583491</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;AI 모델을 학습하거나 서빙할 때는 가중치와 학습 데이터를 공유 파일 시스템 하나에 올려 두고, 여러 GPU 노드가 같은 데이터를 동시에 읽는 구성이 일반적입니다. JuiceFS처럼 오브젝트 스토리지를 백엔드로 쓰는 파일 시스템은 이런 구성에 잘 맞습니다. 데이터는 오브젝트 스토리지에 한 벌만 있고, 각 노드가 그것을 마운트해서 함께 읽습니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;네이버에서 JuiceFS를 도입한 과정은 &lt;a href=&quot;https://d2.naver.com/helloworld/4555524&quot; rel=&quot;nofollow&quot;&gt;AI 플랫폼을 위한 스토리지 JuiceFS 도입기&lt;/a&gt;, Hadoop 생태계와의 연동은 &lt;a href=&quot;https://d2.naver.com/helloworld/5215257&quot; rel=&quot;nofollow&quot;&gt;JuiceFS: 오브젝트 스토리지를 활용하는 HDFS 호환 분산 파일 시스템&lt;/a&gt;에서 다뤘습니다. 이 글은 그 이후에 부딪힌 문제를 다룹니다. 여러 GPU 노드가 동시에 캐시를 워밍업하면 노드마다 같은 데이터를 따로 내려받게 됩니다. 이 중복 전송 문제를 해결하기 위해, 노드끼리 캐시를 나눠 채우는 P2P 워밍업을 설계했습니다. 그 결과 10개 노드가 100GiB 데이터셋을 동시에 워밍업했을 때, 각자 내려받는 경우보다 워밍업은 4.7배 빨라졌고 오브젝트 스토리지 읽기는 85% 줄었습니다.&lt;/p&gt;
@@ -750,7 +1018,7 @@
       <title>FE News 26년 12월 소식을 전해드립니다.</title>
       <link>https://d2.naver.com/news/4996935</link>
       <guid>https://d2.naver.com/news/4996935</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -871,7 +1139,7 @@
       <title>Jetpack Compose 기반 커스텀 3D 캐러셀 개발기</title>
       <link>https://d2.naver.com/helloworld/7426315</link>
       <guid>https://d2.naver.com/helloworld/7426315</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;Jetpack Compose(안드로이드의 선언형 UI 툴킷)로 가로로 넘기는 목록을 만들 때는 대부분 &lt;code class=&quot;notranslate&quot;&gt;LazyRow&lt;/code&gt;부터 떠올리실 겁니다. 그런데 최근 저희 팀에서 만든 화면 중에는 아무리 고민해도 &lt;code class=&quot;notranslate&quot;&gt;LazyRow&lt;/code&gt;로는 만들 수 없는 UI가 있었습니다. 이 글에서는 그 UI를 커스텀 3D 캐러셀로 직접 만든 경험을 소개하고, 그 과정에서 만난 다음 세 가지 이슈를 어떻게 풀었는지 정리합니다.&lt;/p&gt;
         &lt;ol dir=&quot;auto&quot;&gt;
@@ -1472,7 +1740,7 @@
       <title>운영자의 시간을 아끼는 AI 에이전트 2부 - MCP 부터 Agent 설계까지</title>
       <link>https://d2.naver.com/helloworld/5073599</link>
       <guid>https://d2.naver.com/helloworld/5073599</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1575,7 +1843,7 @@
       <title>운영자의 시간을 아끼는 AI 에이전트 1부 - RCA·Q&amp;A 운영 지식그래프</title>
       <link>https://d2.naver.com/helloworld/6934862</link>
       <guid>https://d2.naver.com/helloworld/6934862</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1674,7 +1942,7 @@
       <title>AI가 만든 결과를 그대로 믿고 계신가요?</title>
       <link>https://d2.naver.com/helloworld/5512498</link>
       <guid>https://d2.naver.com/helloworld/5512498</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1775,7 +2043,7 @@
       <title>OmniEvaluator: AI 모델과 에이전트를 위한 통합 평가 프레임워크</title>
       <link>https://d2.naver.com/helloworld/4331341</link>
       <guid>https://d2.naver.com/helloworld/4331341</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1874,7 +2142,7 @@
       <title>AI 신입사원을 뉴스 데이터 시니어로 키우는 레포, news-data</title>
       <link>https://d2.naver.com/helloworld/3284900</link>
       <guid>https://d2.naver.com/helloworld/3284900</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1974,7 +2242,7 @@
       <title>새벽 3시 54분, Agent가 먼저 분석하고 처리했습니다</title>
       <link>https://d2.naver.com/helloworld/1126768</link>
       <guid>https://d2.naver.com/helloworld/1126768</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2082,7 +2350,7 @@
       <title>뇌를 닮은 세컨드 브레인: 토큰 낭비 없는 RAG</title>
       <link>https://d2.naver.com/helloworld/5087915</link>
       <guid>https://d2.naver.com/helloworld/5087915</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2191,7 +2459,7 @@
       <title>GPU 노드 검증 자동화: 상시 점검부터 부하 검증까지</title>
       <link>https://d2.naver.com/helloworld/7131556</link>
       <guid>https://d2.naver.com/helloworld/7131556</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2295,7 +2563,7 @@
       <title>Spark 배치 파이프라인 Distributed Tracing 도입</title>
       <link>https://d2.naver.com/helloworld/2526679</link>
       <guid>https://d2.naver.com/helloworld/2526679</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2388,7 +2656,7 @@
       <title>온톨로지, 구축에서 활용까지. 질문이 답을 설계한다.</title>
       <link>https://d2.naver.com/helloworld/5037527</link>
       <guid>https://d2.naver.com/helloworld/5037527</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2512,7 +2780,7 @@
       <title>Devops Agent 리포트 오이데~ 평가 야호~</title>
       <link>https://d2.naver.com/helloworld/0118355</link>
       <guid>https://d2.naver.com/helloworld/0118355</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2605,7 +2873,7 @@
       <title>부족한 건 모델이 아니라 팀 문서였다: 팀 공유 지식층 Third Brain 구축기</title>
       <link>https://d2.naver.com/helloworld/2622882</link>
       <guid>https://d2.naver.com/helloworld/2622882</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2699,7 +2967,7 @@
       <title>Jetpack Compose 기반 커스텀 3D 캐러셀 개발기</title>
       <link>https://d2.naver.com/helloworld/2957037</link>
       <guid>https://d2.naver.com/helloworld/2957037</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2798,7 +3066,7 @@
       <title>컨테이너처럼 쓰고, VM처럼 격리하기 4편 - IB 네트워크와 로컬 NVMe, vCPU 배치, 베어메탈 대비 성능</title>
       <link>https://d2.naver.com/helloworld/5896967</link>
       <guid>https://d2.naver.com/helloworld/5896967</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
+      <pubDate>Thu, 10 Dec 2026 05:27:57 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;3편에서는 Fabric Manager가 NVLink로 묶어 주는 GPU 조합인 fabric partition(이하 &apos;파티션&apos;)을 DRA(동적 리소스 할당)로 할당하고 VM에 연결했습니다. 학습 작업을 실행하려면 GPU뿐 아니라 다른 서버와 IB(InfiniBand)로 통신할 NIC(network interface card), 모델과 데이터를 읽고 쓸 로컬 스토리지도 필요합니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;이 연재는 다음과 같이 구성됩니다.&lt;/p&gt;
@@ -3210,567 +3478,6 @@
         &lt;li&gt;&lt;a href=&quot;https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html&quot; rel=&quot;nofollow&quot;&gt;NCCL environment variables(NCCL_TOPO_FILE)&lt;/a&gt;&lt;/li&gt;
         &lt;li&gt;&lt;a href=&quot;https://spdk.io/doc/vhost.html&quot; rel=&quot;nofollow&quot;&gt;SPDK vhost-user target&lt;/a&gt;&lt;/li&gt;
         &lt;li&gt;&lt;a href=&quot;https://github.com/kata-containers/kata-containers/tree/main/src/tools/csi-kata-directvolume&quot; rel=&quot;nofollow&quot;&gt;kata-containers directvolume CSI&lt;/a&gt;&lt;/li&gt;
-        &lt;/ul&gt;&lt;/body&gt;&lt;/html&gt;
-      </content:encoded>
-    </item>
-    <item>
-      <title>컨테이너처럼 쓰고, VM처럼 격리하기 3편 - Fabric Manager 파티션과 DRA를 이용한 GPU 할당</title>
-      <link>https://d2.naver.com/helloworld/6180316</link>
-      <guid>https://d2.naver.com/helloworld/6180316</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
-      <content:encoded>
-        &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;2편에서는 GPU를 vfio-pci에 바인딩해 VM에 연결하는 구조와 GPU 8장 VM의 부팅·메모리 구성을 살펴봤습니다. 이번 3편에서는 그 VM에 연결할 GPU를 어떻게 고르는지 다룹니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이 연재는 다음과 같이 구성됩니다.&lt;/p&gt;
-        &lt;ul dir=&quot;auto&quot;&gt;
-        &lt;li&gt;&lt;a href=&quot;https://d2.naver.com/helloworld/8055238&quot; rel=&quot;nofollow&quot;&gt;1편&lt;/a&gt;: 컨테이너와 VM의 차이, Kata Containers의 Pod 실행 구조&lt;/li&gt;
-        &lt;li&gt;&lt;a href=&quot;https://d2.naver.com/helloworld/1376800&quot; rel=&quot;nofollow&quot;&gt;2편&lt;/a&gt;: GPU 패스스루 계층과 GPU 8장 VM의 부팅·메모리 구성&lt;/li&gt;
-        &lt;li&gt;3편: Fabric Manager 파티션과 DRA를 이용한 GPU 할당&lt;/li&gt;
-        &lt;li&gt;&lt;a href=&quot;https://d2.naver.com/helloworld/5896967&quot; rel=&quot;nofollow&quot;&gt;4편&lt;/a&gt;: IB 네트워크와 로컬 NVMe, vCPU 배치, 베어메탈 대비 성능&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;p dir=&quot;auto&quot;&gt;GPU 8장이 장착된 서버에서 사용자에게 GPU 2장을 제공할 때 아무 2장이나 고를 수는 없습니다. GPU 간 고속 통신에 쓰는 NVLink가 하드웨어에서 허용한 조합끼리만 연결되기 때문입니다. 이 연결 규칙을 Kubernetes의 GPU 할당에 반영하려고 장치 플러그인(device plugin)으로 여러 방법을 시도해 봤지만 원하는 조합을 보장하지 못했고, 결국 DRA(동적 리소스 할당)로 바꿔 자체 드라이버를 만들었습니다. 이번 편에서는 이 과정에 이어 사용자가 GPU를 요청하는 방법과 할당된 GPU를 VM에 연결하는 과정, 할당 결과를 다룹니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;아무 GPU나 묶을 수 없는 이유&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;사용자가 GPU 2장을 요청하면 8장 가운데 어떤 2장을 제공해야 할까요? NVLink로 묶을 수 있는 GPU 조합이 어떻게 정해지는지 살펴보겠습니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;GPU 간 통신과 NVLink&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;모델이 GPU 한 장의 메모리에 들어가지 않거나 학습을 빠르게 하려면 작업을 여러 GPU에 나눠야 합니다. 작업을 나눠 맡은 GPU들은 학습 스텝마다 계산 결과를 주고받는데, 대표적인 연산은 각 GPU의 그레이디언트(gradient)를 모두 더해 나누어 갖는 NCCL(NVIDIA Collective Communications Library)의 all_reduce입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이 통신이 느리면 학습도 느려집니다. PCIe만으로는 GPU 8장이 동시에 데이터를 주고받기에 대역폭이 부족하므로 GPU 전용 연결인 NVLink를 씁니다. 네이버 클라우드에서 구성한 B200 서버에서는 보드의 NVSwitch 칩이 GPU 8장을 NVLink로 연결합니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;Fabric Manager가 정하는 파티션&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;NVSwitch가 어떤 GPU끼리 연결할지는 호스트에서 실행되는 NVIDIA Fabric Manager가 정합니다. VM 환경에서는 NVSwitch를 호스트에 남겨 두는 Shared NVSwitch 모드로 Fabric Manager를 실행합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;Fabric Manager는 NVLink로 함께 묶을 수 있는 GPU 조합을 미리 정해 두는데 이 조합을 fabric partition(이하 &apos;파티션&apos;)이라고 합니다. 디스크를 나누는 파티션이나 GPU 한 장을 여러 개로 나누는 MIG(Multi-Instance GPU)와 달리 여러 GPU를 하나로 묶는 단위입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;VM에 GPU 2장을 연결할 때는 그 2장으로 이루어진 파티션을 활성화합니다. 그러면 두 GPU 사이에만 NVLink 경로가 구성되고 다른 VM의 GPU와는 연결되지 않습니다. 같은 GPU를 포함한 두 파티션은 동시에 활성화할 수 없습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;B200 서버 한 대에서 Fabric Manager가 보고한 파티션은 GPU 8장짜리 1개, 4장짜리 2개, 2장짜리 4개, 1장짜리 8개였습니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;이름&lt;/th&gt;
-        &lt;th&gt;크기&lt;/th&gt;
-        &lt;th&gt;포함하는 물리 GPU&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;id1-8gpu&lt;/td&gt;
-        &lt;td&gt;8&lt;/td&gt;
-        &lt;td&gt;1 2 3 4 5 6 7 8&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;id2-4gpu-1234&lt;/td&gt;
-        &lt;td&gt;4&lt;/td&gt;
-        &lt;td&gt;1 2 3 4&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;id3-4gpu-5678&lt;/td&gt;
-        &lt;td&gt;4&lt;/td&gt;
-        &lt;td&gt;5 6 7 8&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;id4-2gpu-12&lt;/td&gt;
-        &lt;td&gt;2&lt;/td&gt;
-        &lt;td&gt;1 2&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;id5-2gpu-34&lt;/td&gt;
-        &lt;td&gt;2&lt;/td&gt;
-        &lt;td&gt;3 4&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;id6-2gpu-56&lt;/td&gt;
-        &lt;td&gt;2&lt;/td&gt;
-        &lt;td&gt;5 6&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;id7-2gpu-78&lt;/td&gt;
-        &lt;td&gt;2&lt;/td&gt;
-        &lt;td&gt;7 8&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;id8-1gpu-1 ~ id15-1gpu-8&lt;/td&gt;
-        &lt;td&gt;1&lt;/td&gt;
-        &lt;td&gt;GPU 하나씩 8개&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;p dir=&quot;auto&quot;&gt;여기서 GPU 번호는 Fabric Manager의 물리 GPU 번호를 뜻하며 PCI 주소 순서와 일치하지 않습니다. 파티션 목록도 서버마다 Fabric Manager가 보고하는 값이기 때문에 위 표를 다른 보드에 그대로 적용할 수는 없습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-01.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-01.svg&quot; alt=&quot;B200 서버의 파티션 구조와 GPU 2장을 요청할 때 가능한 조합&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;GPU를 VM에 나누어 주려면 요청한 수량에 맞으면서 이미 사용 중인 GPU가 없는 파티션을 골라야 합니다. 예를 들어 GPU 1·2는 2장짜리 파티션 하나를 이루므로 한 VM에 함께 연결할 수 있지만, GPU 2·3은 서로 다른 2장짜리 파티션에 걸쳐 있어 2장짜리 VM 하나에 함께 연결할 수 없습니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;장치 플러그인으로 파티션을 고르려던 시도&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;그런데 Kubernetes는 이 파티션 규칙을 모릅니다. Kubernetes에서 GPU Pod를 만들 때는 보통 컨테이너의 &lt;code class=&quot;notranslate&quot;&gt;resources&lt;/code&gt;에 GPU 개수를 적습니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-yaml&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;&lt;span class=&quot;pl-ent&quot;&gt;resources&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;limits&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;nvidia.com/gpu&lt;/span&gt;: &lt;span class=&quot;pl-c1&quot;&gt;1&lt;/span&gt;&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;장치 플러그인 방식에서 스케줄러는 노드의 남은 GPU 개수만 보고 Pod를 배치합니다. 어느 GPU를 연결할지는 Pod가 배치된 노드의 kubelet과 플러그인이 정하므로 Pod를 만든 사람이나 스케줄러는 GPU 선택에 관여할 수 없습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-02.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-02.svg&quot; alt=&quot;장치 플러그인 방식의 GPU 할당 과정&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;GPU를 한 장씩 쓰는 워크로드라면 개수만 요청해도 충분합니다. 하지만 저희는 한 VM에 연결할 GPU를 같은 파티션에서 골라야 했으므로 GPU를 고르는 과정에 개입할 방법이 필요했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;NVIDIA의 샌드박스 장치 플러그인은 패스스루용 GPU를 &lt;code class=&quot;notranslate&quot;&gt;nvidia.com/pgpu&lt;/code&gt;라는 이름으로 Kubernetes에 알립니다. 처음에는 이 플러그인을 바탕으로 파티션 제약을 반영할 방법을 찾았습니다. 기본 플러그인, Pod 어노테이션, 플러그인 포크를 차례로 시도했지만 세 방법 모두 파티션 단위 할당을 보장하지 못했습니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;방법&lt;/th&gt;
-        &lt;th&gt;결과&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;기본 장치 플러그인으로 &lt;code class=&quot;notranslate&quot;&gt;nvidia.com/pgpu: 4&lt;/code&gt; 요청&lt;/td&gt;
-        &lt;td&gt;파티션을 고려하지 않고 배정한 4장이 활성화된 파티션과 맞지 않아 CUDA 초기화 실패(&lt;code class=&quot;notranslate&quot;&gt;cudaErrorSystemNotReady&lt;/code&gt;, 802)&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;Pod 어노테이션으로 CDI(Container Device Interface) 디바이스를 직접 지정&lt;/td&gt;
-        &lt;td&gt;kubelet이 어노테이션을 컨테이너 요청에 반영하지 않아 지정한 GPU가 VM에 연결되지 않음&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;플러그인을 포크해 &lt;code class=&quot;notranslate&quot;&gt;GetPreferredAllocation()&lt;/code&gt;으로 파티션에 맞는 조합을 추천&lt;/td&gt;
-        &lt;td&gt;플러그인이 추천을 내지 못하면 kubelet은 경고 없이 기본 배정으로 전환. Pod가 삭제되어 GPU가 반납되어도 플러그인에 알리는 API가 없음&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;p dir=&quot;auto&quot;&gt;장치 플러그인 API로는 GPU를 개수가 아닌 파티션 단위로 고르고 해제할 방법이 없었습니다. Kubernetes 커뮤니티도 장치 플러그인 API를 확장하기보다 새 API인 DRA를 개발하는 방향을 택했으므로 저희도 GPU 할당을 DRA로 바꾸기로 했습니다. 이때 같은 GPU가 두 경로로 등록되지 않도록 &lt;code class=&quot;notranslate&quot;&gt;nvidia.com/pgpu&lt;/code&gt;를 알리던 샌드박스 장치 플러그인은 클러스터에서 제거했습니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;PVC처럼 디바이스를 요청하는 DRA&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;DRA는 디바이스를 요청하고 준비하는 과정을 PV(PersistentVolume)·PVC(PersistentVolumeClaim)와 비슷한 구조로 다루는 API입니다. 노드는 보유한 디바이스의 이름과 속성을 함께 알리고 Pod는 개수 대신 &apos;GPU 2장으로 이루어진 파티션 하나&apos;처럼 필요한 디바이스의 조건을 요청합니다. 스토리지 API와 비교하면 다음과 같습니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;스토리지&lt;/th&gt;
-        &lt;th&gt;DRA&lt;/th&gt;
-        &lt;th&gt;의미&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;StorageClass&lt;/td&gt;
-        &lt;td&gt;DeviceClass&lt;/td&gt;
-        &lt;td&gt;어떤 종류의 디바이스인지, 어느 드라이버가 관리하는지&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;PersistentVolumeClaim&lt;/td&gt;
-        &lt;td&gt;ResourceClaim&lt;/td&gt;
-        &lt;td&gt;워크로드가 요청한 자원과 실제로 배정된 자원&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;PV 목록&lt;/td&gt;
-        &lt;td&gt;ResourceSlice&lt;/td&gt;
-        &lt;td&gt;드라이버가 이 노드에서 보유한 디바이스 목록과 속성·용량&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;CSI(Container Storage Interface)의 마운트&lt;/td&gt;
-        &lt;td&gt;&lt;code class=&quot;notranslate&quot;&gt;NodePrepareResources&lt;/code&gt;&lt;/td&gt;
-        &lt;td&gt;선택된 디바이스를 그 노드에서 실제로 쓸 수 있게 준비&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;p dir=&quot;auto&quot;&gt;디바이스 하나가 Pod에 할당되기까지 드라이버, 사용자, 스케줄러, kubelet이 차례로 관여합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-03.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-03.svg&quot; alt=&quot;ResourceSlice와 ResourceClaim을 거치는 DRA 할당 과정&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;장치 플러그인과의 가장 큰 차이는 디바이스를 고르는 주체입니다. 장치 플러그인에서는 노드의 kubelet이 고르지만 DRA에서는 클러스터의 스케줄러가 고릅니다. 앞에서 장치 플러그인으로 막혔던 항목을 DRA와 나란히 놓으면 다음과 같습니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;항목&lt;/th&gt;
-        &lt;th&gt;장치 플러그인&lt;/th&gt;
-        &lt;th&gt;DRA&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;노드가 알리는 것&lt;/td&gt;
-        &lt;td&gt;개수&lt;/td&gt;
-        &lt;td&gt;디바이스 이름과 속성 목록&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;요청에 적는 것&lt;/td&gt;
-        &lt;td&gt;&lt;code class=&quot;notranslate&quot;&gt;nvidia.com/gpu: 1&lt;/code&gt;&lt;/td&gt;
-        &lt;td&gt;CEL 조건식과 개수&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;고르는 주체&lt;/td&gt;
-        &lt;td&gt;노드의 kubelet&lt;/td&gt;
-        &lt;td&gt;스케줄러&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;상호 배제&lt;/td&gt;
-        &lt;td&gt;표현 불가&lt;/td&gt;
-        &lt;td&gt;SharedCounters&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;디바이스 간 관계&lt;/td&gt;
-        &lt;td&gt;표현 불가&lt;/td&gt;
-        &lt;td&gt;&lt;code class=&quot;notranslate&quot;&gt;constraints&lt;/code&gt;로 표현&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;해제&lt;/td&gt;
-        &lt;td&gt;API 없음&lt;/td&gt;
-        &lt;td&gt;&lt;code class=&quot;notranslate&quot;&gt;NodeUnprepareResources&lt;/code&gt;&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;p dir=&quot;auto&quot;&gt;ResourceClaim(이하 &apos;클레임&apos;)의 조건은 CEL(Common Expression Language)로 &lt;code class=&quot;notranslate&quot;&gt;device.attributes[&apos;...&apos;].size == 8&lt;/code&gt;처럼 디바이스 속성을 비교해 적습니다. 여러 디바이스가 같은 속성 값을 갖도록 묶을 때는 &lt;code class=&quot;notranslate&quot;&gt;constraints&lt;/code&gt;의 &lt;code class=&quot;notranslate&quot;&gt;matchAttribute&lt;/code&gt;를 씁니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;자체 DRA 드라이버를 만든 이유&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;API를 정했으니 디바이스를 발행하고 준비할 드라이버가 필요했습니다. 공개된 DRA 드라이버부터 검토했지만, 저희는 호스트 GPU를 항상 vfio-pci에 바인딩해 두기 때문에 그대로 쓸 수 없었습니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;드라이버&lt;/th&gt;
-        &lt;th&gt;맞지 않은 이유&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;kubernetes-sigs/dra-driver-nvidia-gpu&lt;/td&gt;
-        &lt;td&gt;VFIO(Virtual Function I/O)와 Fabric Manager를 지원하지만 GPU를 호스트 NVIDIA 드라이버의 NVML(NVIDIA Management Library)로 찾으므로 호스트에 GPU 드라이버가 없는 환경에서는 쓸 수 없음&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;kubernetes-sigs/dranet&lt;/td&gt;
-        &lt;td&gt;NIC를 Pod의 네트워크 네임스페이스로 옮기는 방식. vfio-pci에 바인딩된 NIC는 할당 대상에서 제외&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;p dir=&quot;auto&quot;&gt;두 드라이버를 각각 포크해 함께 쓰는 방법도 있었지만 같은 PCIe 스위치의 GPU와 NIC(network interface card)를 묶어 할당하는 기능은 여전히 따로 구현해야 했습니다. 그래서 GPU와 NIC를 한 드라이버에서 관리하는 자체 DRA 드라이버를 만들었습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;자체 드라이버는 노드마다 하나씩 실행되는 kubelet 플러그인입니다. 파티션뿐 아니라 GPU와 같은 PCIe 스위치에 연결된 IB(InfiniBand) NIC도 디바이스로 발행합니다. NIC 디바이스는 4편에서 다루고, 이번 편에서는 파티션을 중심으로 설명합니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;겹치는 파티션의 동시 할당 막기&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;드라이버는 Fabric Manager가 보고한 파티션 15개를 DRA 디바이스 15개로 그대로 발행했습니다. 이 글에서는 파티션 하나를 나타내는 이 DRA 디바이스를 &apos;파티션 디바이스&apos;라고 부릅니다. 디바이스 이름에는 앞의 파티션 표처럼 파티션 번호와 GPU 구성을 넣었고, CEL 조건에 쓸 수 있도록 &lt;code class=&quot;notranslate&quot;&gt;size&lt;/code&gt;(GPU 수)와 &lt;code class=&quot;notranslate&quot;&gt;fmPartitionId&lt;/code&gt;(Fabric Manager의 파티션 번호)를 속성으로 붙였습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;남은 문제는 같은 GPU를 포함한 파티션 디바이스가 동시에 할당되지 않게 하는 것이었습니다. 여기에는 DRA의 SharedCounters를 사용했습니다. 물리 GPU마다 용량 1인 카운터를 발행하고 각 파티션 디바이스가 자신에게 포함된 GPU의 카운터를 1씩 소비하도록 선언했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;스케줄러는 디바이스를 고를 때 카운터의 남은 용량을 계산합니다. 두 파티션 디바이스가 같은 GPU의 카운터를 요구하면 용량을 초과하므로 동시에 할당할 수 없습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;예를 들어 B200 서버에서 id2-4gpu-1234를 할당하면 GPU 1&lt;del&gt;4의 카운터가 모두 소진됩니다. 그러면 GPU 1&lt;/del&gt;4 중 하나라도 포함한 id1-8gpu, id4-2gpu-12, id5-2gpu-34와 GPU 1~4의 1장짜리 파티션 디바이스는 배정 대상에서 빠집니다. 겹치는 GPU가 없는 id3-4gpu-5678은 같은 노드에서 함께 쓸 수 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-04.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-04.svg&quot; alt=&quot;4장짜리 파티션 디바이스를 할당한 뒤 선택할 수 없게 되는 파티션 디바이스&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;상호 배제는 스케줄러의 카운터 계산으로 보장하므로 드라이버가 겹치지 않는 조합을 고를 필요는 없습니다. 드라이버는 &lt;code class=&quot;notranslate&quot;&gt;NodePrepareResources&lt;/code&gt;에서 이미 준비된 클레임과 겹치지 않는지 한 번 더 확인할 뿐입니다. 이 카운터를 쓰려면 Kubernetes의 &lt;code class=&quot;notranslate&quot;&gt;DRAPartitionableDevices&lt;/code&gt; 기능 게이트를 활성화해야 합니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;파티션 준비, 해제, 상태 복구&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;디바이스가 선택되면 kubelet은 &lt;code class=&quot;notranslate&quot;&gt;NodePrepareResources&lt;/code&gt;를 호출합니다. 드라이버는 Fabric Manager의 현재 상태를 확인해 비활성 파티션을 활성화하고 물리 GPU 번호를 PCI 주소로 변환해 VFIO 장치 파일을 찾습니다. 이어 클레임마다 CDI 스펙 파일을 하나씩 작성합니다. 2편에서 본 파일이 이때 만들어집니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;사용이 끝나 kubelet이 &lt;code class=&quot;notranslate&quot;&gt;NodeUnprepareResources&lt;/code&gt;를 호출하면 CDI 스펙을 삭제하고 Fabric Manager에서 파티션을 비활성화합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;파티션 목록은 서버마다 다르므로 드라이버에 하드코딩하지 않고 각 노드의 Fabric Manager에서 가져옵니다. Fabric Manager에 연결할 수 없거나 목록이 비어 있으면 파티션 디바이스를 발행하지 않고, 그동안 GPU를 요청한 Pod는 Pending 상태로 기다립니다. 오래된 목록으로 발행하면 활성화할 수 없는 파티션의 디바이스를 스케줄러가 고르고 Pod를 해당 노드에 배치해, 그 노드에서 클레임 준비가 실패할 수 있기 때문입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;발행 후에도 60초마다 IB NIC 탐색과 파티션 조회를 반복해 바뀐 목록을 드라이버 재시작 없이 반영합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;드라이버를 재시작해도 실행 중인 게스트의 파티션은 유지되어야 합니다. 그래서 드라이버는 시작할 때 자기 노드의 클레임을 읽고, 클레임이 있는데 비활성인 파티션을 다시 활성화합니다. 반대로 클레임이 없는 활성 파티션은 다른 주체가 활성화했을 수도 있으므로 경고만 기록하고 비활성화하지 않습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;Fabric Manager를 재시작하면 실행 중이던 CUDA 작업이 종료되고 활성 파티션도 해제되므로 Fabric Manager는 실행 중인 게스트가 없을 때만 재시작해야 합니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;사용자가 GPU를 요청하는 방법&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;사용자가 파티션 규칙이나 CEL까지 알아야 한다면 GPU를 쓰기 어렵습니다. 그래서 클러스터 관리자가 사용자 네임스페이스에 ResourceClaimTemplate으로 GPU 조건을 정의해 두고, 사용자는 템플릿 이름만 참조하게 했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;아래 템플릿은 &lt;code class=&quot;notranslate&quot;&gt;size&lt;/code&gt;가 8인 파티션 디바이스 1개를 요청합니다. 파티션 디바이스만 고르는 조건은 DeviceClass에 들어 있습니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-yaml&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;&lt;span class=&quot;pl-ent&quot;&gt;apiVersion&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;resource.k8s.io/v1&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;kind&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;ResourceClaimTemplate&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;metadata&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;name&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;example-8gpu&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;spec&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;spec&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;devices&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;requests&lt;/span&gt;:
-        - &lt;span class=&quot;pl-ent&quot;&gt;name&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;gpu&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;exactly&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;deviceClassName&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;kata-gpu.nks.ncloud.com&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;count&lt;/span&gt;: &lt;span class=&quot;pl-c1&quot;&gt;1&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;selectors&lt;/span&gt;:
-        - &lt;span class=&quot;pl-ent&quot;&gt;cel&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;expression&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;device.attributes[&apos;kata-gpu.nks.ncloud.com&apos;].size == 8&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;&lt;/span&gt;&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;사용자는 Pod 스펙의 &lt;code class=&quot;notranslate&quot;&gt;resourceClaims&lt;/code&gt;에 템플릿 이름을 적고 컨테이너의 &lt;code class=&quot;notranslate&quot;&gt;claims&lt;/code&gt;에서 참조하면 됩니다. Pod를 생성하면 Kubernetes가 템플릿으로 클레임을 하나 만들고 Pod를 삭제할 때 함께 지우므로 사용자가 클레임을 따로 생성하거나 삭제할 필요는 없습니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-yaml&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;&lt;span class=&quot;pl-ent&quot;&gt;spec&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;resourceClaims&lt;/span&gt;:
-        - &lt;span class=&quot;pl-ent&quot;&gt;name&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;gpu&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;resourceClaimTemplateName&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;example-8gpu&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;containers&lt;/span&gt;:
-        - &lt;span class=&quot;pl-ent&quot;&gt;name&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;app&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;resources&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;claims&lt;/span&gt;:
-        - &lt;span class=&quot;pl-ent&quot;&gt;name&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;gpu&lt;/span&gt;&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이렇게 요청한 GPU 하나는 DRA, containerd, QEMU 계층마다 다른 이름으로 표시됩니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-05.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-05.svg&quot; alt=&quot;DRA, containerd, QEMU 계층에서 각각 다른 이름으로 표현되는 하나의 물리 GPU&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;할당된 GPU를 VM에 연결하는 kata shim&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;스케줄러가 고른 GPU는 어떻게 VM 안으로 들어갈까요? GPU는 VM이 부팅할 때 콜드 플러그로 연결해야 하는데, 업스트림 Kata Containers(이하 &apos;kata&apos;)에는 DRA로 할당한 하드웨어를 콜드 플러그하는 경로가 없었습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;kata shim은 샌드박스를 만들면서 kubelet의 PodResources API로 Pod에 할당된 디바이스를 조회합니다. 그런데 업스트림 shim은 응답에서 장치 플러그인이 할당한 디바이스만 읽고 DRA가 할당한 디바이스(&lt;code class=&quot;notranslate&quot;&gt;DynamicResources&lt;/code&gt;)는 읽지 않아서 VM이 GPU 없이 부팅되었습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;containerd가 CDI로 OCI(Open Container Initiative) 스펙에 VFIO 장치 정보를 넣어 주기는 하지만 이 정보는 샌드박스 부팅 후 컨테이너를 만들 때 도착하므로 콜드 플러그에는 너무 늦습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;내부 수정본에서는 kata shim이 PodResources API의 DRA 디바이스 목록을 클레임 단위로 읽어 GPU와 NIC를 정해진 순서대로 루트 포트에 연결합니다. 4편에서 다룰 NCCL 토폴로지 파일을 만들 때 이 순서를 기준으로 게스트의 PCI 주소를 미리 계산하기 때문입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-06.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-06.svg&quot; alt=&quot;스케줄러가 배정하고 DRA 드라이버가 준비한 디바이스가 kubelet PodResources API를 거쳐 kata shim과 QEMU로 전달되는 경로&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이 수정은 업스트림에 &lt;a href=&quot;https://github.com/kata-containers/kata-containers/pull/13323&quot; rel=&quot;nofollow&quot;&gt;PR #13323&lt;/a&gt;(Go 런타임)과 &lt;a href=&quot;https://github.com/kata-containers/kata-containers/pull/13420&quot; rel=&quot;nofollow&quot;&gt;PR #13420&lt;/a&gt;(runtime-rs)으로 제안했습니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;서버 한 대를 VM 4개로 나누어 실행&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;파티션 할당과 VM 연결을 갖춘 뒤 B200 서버 한 대에서 GPU 1장, 1장, 2장, 4장을 각각 연결한 VM 4개를 동시에 실행했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-07.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-3%2Ffiles%2F3-07.svg&quot; alt=&quot;B200 서버 한 대에서 1+1+2+4 조합의 VM 4개를 동시에 실행한 구성&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이 상태에서 GPU 2장·4장 VM의 NCCL all_reduce 버스 대역폭(NCCL이 계산하는 busbw)을 측정했습니다. 비교를 위해 GPU 8장 VM 하나만 실행한 경우도 측정했고, 메시지 크기는 모두 8GiB입니다. 베어메탈 값은 같은 노드를 일반 컨테이너 환경으로 바꿔 같은 GPU 조합으로 측정했습니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;조건&lt;/th&gt;
-        &lt;th&gt;kata 게스트 버스 대역폭&lt;/th&gt;
-        &lt;th&gt;베어메탈 컨테이너 버스 대역폭&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;2장, 1+1+2+4 동시 실행 중&lt;/td&gt;
-        &lt;td&gt;623.5GB/s&lt;/td&gt;
-        &lt;td&gt;629.7GB/s&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;4장, 1+1+2+4 동시 실행 중&lt;/td&gt;
-        &lt;td&gt;680.7GB/s&lt;/td&gt;
-        &lt;td&gt;683.3GB/s&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;8장 단독&lt;/td&gt;
-        &lt;td&gt;835.9GB/s&lt;/td&gt;
-        &lt;td&gt;839.7GB/s&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;p dir=&quot;auto&quot;&gt;세 경우 모두 kata 게스트의 버스 대역폭은 베어메탈과의 차이가 1% 이내였습니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;할당 결과를 확인하는 방법&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;할당이 의도대로 되었는지는 ResourceSlice와 ResourceClaim, 그리고 게스트 안의 NCCL 테스트로 확인할 수 있습니다. 먼저 B200 서버 한 대의 ResourceSlice를 조회하면 Fabric Manager가 보고한 파티션 15개에 대응하는 파티션 디바이스가 그대로 나옵니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;$ kubectl get resourceslices --field-selector spec.nodeName=&lt;span class=&quot;pl-k&quot;&gt;&amp;lt;&lt;/span&gt;node&lt;span class=&quot;pl-k&quot;&gt;&amp;gt;&lt;/span&gt; \
-        -o jsonpath=&lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;{range .items[*].spec.devices[*]}{.name}{&quot;\n&quot;}{end}&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;&lt;/span&gt; &lt;span class=&quot;pl-k&quot;&gt;|&lt;/span&gt; grep gpu &lt;span class=&quot;pl-k&quot;&gt;|&lt;/span&gt; grep -v rails
-        id1-8gpu
-        id2-4gpu-1234
-        id3-4gpu-5678
-        id4-2gpu-12
-        id5-2gpu-34
-        id6-2gpu-56
-        id7-2gpu-78
-        id8-1gpu-1
-        id9-1gpu-2
-        id10-1gpu-3
-        id11-1gpu-4
-        id12-1gpu-5
-        id13-1gpu-6
-        id14-1gpu-7
-        id15-1gpu-8&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;Pod에 배정된 디바이스는 ResourceClaim의 &lt;code class=&quot;notranslate&quot;&gt;status&lt;/code&gt;에 기록됩니다. 아래는 파티션 디바이스만 요청한 클레임의 출력입니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;$ kubectl get resourceclaims -A \
-        -o jsonpath=&lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;{range .items[*]}{.metadata.name}{&quot;\t&quot;}{.status.allocation.devices.results[*].device}{&quot;\n&quot;}{end}&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;&lt;/span&gt;
-        &lt;span class=&quot;pl-k&quot;&gt;&amp;lt;&lt;/span&gt;claim 이름&lt;span class=&quot;pl-k&quot;&gt;&amp;gt;&lt;/span&gt;	id4-2gpu-12&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;게스트 안에서는 nccl-tests의 &lt;code class=&quot;notranslate&quot;&gt;all_reduce_perf&lt;/code&gt;로 NVLink 통신을 확인합니다. 아래는 B200 GPU 8장 VM에서 실행한 출력입니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;$ all_reduce_perf -b 512M -e 8G -f 2 -g 8 -n 20
-        &lt;span class=&quot;pl-c&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;#&lt;/span&gt; nccl-tests version 2.19.7 nccl-headers=22501 nccl-library=22501&lt;/span&gt;
-        ...
-        536870912     134217728     float     sum      -1  1321.87  406.15  710.75       0  1316.15  407.91  713.84       0
-        1073741824     268435456     float     sum      -1  2550.64  420.97  736.70       0  2550.30  421.03  736.80       0
-        2147483648     536870912     float     sum      -1  4602.19  466.62  816.59       0  4606.50  466.19  815.82       0
-        4294967296    1073741824     float     sum      -1  9050.56  474.55  830.47       0  9046.64  474.76  830.83       0
-        8589934592    2147483648     float     sum      -1  17940.5  478.80  837.90       0  17938.6  478.85  837.99       0
-        &lt;span class=&quot;pl-c&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;#&lt;/span&gt; Out of bounds values : 0 OK&lt;/span&gt;
-        &lt;span class=&quot;pl-c&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;#&lt;/span&gt; Avg bus bandwidth    : 786.768&lt;/span&gt;&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;오류 없이 끝났고 8GiB 메시지에서 버스 대역폭은 837.9GB/s였습니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;마치며&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;3편에서는 VM에 연결할 GPU를 NVSwitch와 Fabric Manager가 허용하는 조합으로 고르는 방법을 다뤘습니다. 개수만 요청하는 장치 플러그인으로는 이 조건을 표현할 수 없어 할당 방식을 DRA로 바꾸었습니다. 스케줄러가 카운터로 겹치는 파티션 디바이스의 동시 할당을 막고, kata shim이 kubelet에서 클레임 단위로 디바이스를 읽어 VM에 연결하면서 서버 한 대를 여러 VM에 나누어 쓸 수 있게 되었습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;하지만 저희 환경에서 학습 작업을 실행하려면 GPU뿐 아니라 IB NIC와 로컬 NVMe도 VM에 연결해야 합니다. 마지막 4편에서는 GPU와 같은 PCIe 스위치에 연결된 NIC를 고르는 방법, 로컬 NVMe를 여러 VM에 나누어 주는 방법, vCPU를 호스트 CPU에 맞게 배치하는 방법을 다룹니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;참고 자료&lt;/h2&gt;
-        &lt;ul dir=&quot;auto&quot;&gt;
-        &lt;li&gt;&lt;a href=&quot;https://kubernetes.io/docs/concepts/scheduling-eviction/dynamic-resource-allocation/&quot; rel=&quot;nofollow&quot;&gt;Kubernetes Dynamic Resource Allocation&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;&lt;a href=&quot;https://docs.nvidia.com/datacenter/tesla/fabric-manager-user-guide/&quot; rel=&quot;nofollow&quot;&gt;NVIDIA Fabric Manager User Guide&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;&lt;a href=&quot;https://github.com/kubernetes-sigs/dra-driver-nvidia-gpu&quot; rel=&quot;nofollow&quot;&gt;kubernetes-sigs/dra-driver-nvidia-gpu&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;&lt;a href=&quot;https://github.com/kubernetes-sigs/dranet&quot; rel=&quot;nofollow&quot;&gt;kubernetes-sigs/dranet&lt;/a&gt;&lt;/li&gt;
-        &lt;/ul&gt;&lt;/body&gt;&lt;/html&gt;
-      </content:encoded>
-    </item>
-    <item>
-      <title>컨테이너처럼 쓰고, VM처럼 격리하기 2편 - GPU 패스스루 계층과 GPU 8장 VM의 부팅·메모리 구성</title>
-      <link>https://d2.naver.com/helloworld/1376800</link>
-      <guid>https://d2.naver.com/helloworld/1376800</guid>
-      <pubDate>Wed, 09 Dec 2026 01:08:39 GMT</pubDate>
-      <content:encoded>
-        &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;1편에서는 Kata Containers(이하 &apos;kata&apos;)가 Pod마다 VM을 만들고 그 안에서 컨테이너를 실행하는 구조를 살펴봤습니다. 2편에서는 이 VM에 GPU를 연결합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이 연재는 다음과 같이 구성됩니다.&lt;/p&gt;
-        &lt;ul dir=&quot;auto&quot;&gt;
-        &lt;li&gt;&lt;a href=&quot;https://d2.naver.com/helloworld/8055238&quot; rel=&quot;nofollow&quot;&gt;1편&lt;/a&gt;: 컨테이너와 VM의 차이, Kata Containers의 Pod 실행 구조&lt;/li&gt;
-        &lt;li&gt;2편: GPU 패스스루 계층과 GPU 8장 VM의 부팅·메모리 구성&lt;/li&gt;
-        &lt;li&gt;&lt;a href=&quot;https://d2.naver.com/helloworld/6180316&quot; rel=&quot;nofollow&quot;&gt;3편&lt;/a&gt;: Fabric Manager 파티션과 DRA를 이용한 GPU 할당&lt;/li&gt;
-        &lt;li&gt;&lt;a href=&quot;https://d2.naver.com/helloworld/5896967&quot; rel=&quot;nofollow&quot;&gt;4편&lt;/a&gt;: IB 네트워크와 로컬 NVMe, vCPU 배치, 베어메탈 대비 성능&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;p dir=&quot;auto&quot;&gt;GPU 한 장을 VM에 연결하는 구성까지는 업스트림 kata와 NVIDIA의 도구로 만들 수 있었습니다. 문제는 GPU 8장을 VM 하나에 연결했을 때 생겼습니다. VM이 제한 시간 안에 부팅하지 못했고, 요청한 것보다 작은 VM이 만들어졌으며, 게스트는 호스트의 소켓 구조를 모른 채 메모리를 할당했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이번 편에서는 GPU가 호스트에서 VM 안의 컨테이너까지 거치는 계층을 따라간 뒤 세 문제를 차례로 다룹니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;GPU가 VM 안의 컨테이너까지 가는 경로&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;먼저 서버의 하드웨어 배치를 보겠습니다. GPU, NIC(network interface card), NVMe가 어느 CPU 소켓과 PCIe 스위치에 연결되어 있는지에 따라 격리 단위와 데이터 경로가 달라지기 때문입니다. 네이버 클라우드에서 구성한 B200 서버 한 대에는 GPU 8장과 컴퓨트 IB(InfiniBand) NIC 8개, 스토리지 IB NIC 2개, 로컬 NVMe 4장이 있습니다. GPU 8장과 컴퓨트 NIC 8개는 PCIe 스위치마다 한 쌍씩 연결되어 있고, 소켓 0의 스위치 4개에는 NVMe가 1장씩 함께 연결되어 있습니다. 스토리지 NIC 2개는 소켓마다 별도 스위치에 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-2%2Ffiles%2F2-01.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-2%2Ffiles%2F2-01.svg&quot; alt=&quot;B200 서버의 CPU 소켓별 PCIe 스위치와 GPU·NIC·NVMe 연결 구성&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;호스트에 장착된 GPU를 VM 안의 컨테이너에서 쓰려면 무엇이 필요할까요? GPU는 다음 세 계층을 거쳐 컨테이너에 도착합니다.&lt;/p&gt;
-        &lt;ul dir=&quot;auto&quot;&gt;
-        &lt;li&gt;IOMMU(input-output memory management unit): GPU가 쓰는 게스트 주소를 호스트 주소로 바꾸고, 게스트 메모리 밖으로의 접근을 막음&lt;/li&gt;
-        &lt;li&gt;VFIO(Virtual Function I/O): GPU를 호스트 드라이버에서 떼어 QEMU에 넘김&lt;/li&gt;
-        &lt;li&gt;CDI(Container Device Interface): 컨테이너에 연결할 장치를 런타임에 알려 줌&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;DMA 주소를 바꿔 주는 IOMMU&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;NVMe, NIC, GPU 같은 PCIe 장치는 DMA(direct memory access)로 메모리를 읽고 씁니다. CPU를 거치지 않고, 드라이버가 알려 준 물리 주소에 장치가 직접 접근하는 방식입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;그런데 VM 안에서는 이 물리 주소가 실제 물리 주소가 아닙니다. 게스트 커널이 물리 주소로 알고 있는 &apos;게스트 물리 주소&apos;는 QEMU 프로세스가 할당한 메모리를 가리킬 뿐, 호스트의 물리 주소와는 다릅니다. 게스트의 CPU가 메모리에 접근할 때는 하드웨어 가상화가 이 주소를 호스트 물리 주소로 바꿔 주므로 문제가 없습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;하지만 PCIe 장치의 DMA는 CPU를 거치지 않으므로 주소가 변환되지 않습니다. 게스트의 GPU 드라이버가 &quot;게스트 물리 주소 0x1000에 결과를 써라&quot;라고 지시하면 GPU는 호스트 물리 주소 0x1000에 그대로 씁니다. 그 자리가 호스트 커널이나 다른 VM의 메모리라면 한 VM의 장치가 호스트나 다른 VM의 데이터를 덮어쓸 수도 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;장치 쪽에서 이 변환을 맡는 하드웨어가 IOMMU입니다. CPU의 MMU(memory management unit)가 페이지 테이블로 주소를 바꾸듯, IOMMU는 변환 테이블을 보고 PCIe 장치가 보낸 게스트 물리 주소를 호스트 물리 주소로 바꿉니다. QEMU는 게스트를 시작할 때 게스트 메모리 전체의 주소 대응을 이 테이블에 등록해 둡니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;그래서 게스트 드라이버는 PCIe 장치에 게스트 물리 주소를 그대로 알려 줄 수 있습니다. 게스트 메모리 밖의 주소는 테이블에 없으므로 그곳을 향한 DMA 요청은 IOMMU가 차단해, 장치가 호스트나 다른 VM의 메모리에 접근할 수 없게 됩니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-2%2Ffiles%2F2-02.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-2%2Ffiles%2F2-02.svg&quot; alt=&quot;IOMMU의 DMA 주소 변환과 접근 차단&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;IOMMU를 쓰려면 BIOS에서 이 기능(Intel에서는 VT-d)을 활성화하고 커널 부팅 옵션에도 지정해야 합니다. 저희는 커널 부팅 옵션을 다음과 같이 지정했습니다. 여기에는 IOMMU 옵션 외에 &apos;GPU 8장 VM의 부팅 지연&apos; 절에서 다룰 대용량 페이지(hugepage)와 THP(transparent huge pages) 옵션도 들어 있습니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;$ cat /proc/cmdline
-        ... intel_iommu=on iommu=pt default_hugepagesz=1G hugepagesz=1G hugepages=2688 pci=realloc transparent_hugepage=always ...&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;IOMMU 관련 옵션은 다음 두 개입니다.&lt;/p&gt;
-        &lt;ul dir=&quot;auto&quot;&gt;
-        &lt;li&gt;&lt;code class=&quot;notranslate&quot;&gt;intel_iommu=on&lt;/code&gt;: IOMMU를 켭니다. AMD CPU에서는 &lt;code class=&quot;notranslate&quot;&gt;amd_iommu=on&lt;/code&gt;을 씁니다.&lt;/li&gt;
-        &lt;li&gt;&lt;code class=&quot;notranslate&quot;&gt;iommu=pt&lt;/code&gt;(pass-through): 호스트가 직접 쓰는 PCIe 장치의 DMA 요청은 주소를 변환하지 않고 그대로 통과시키고, 게스트에 연결된 장치의 DMA 요청에만 변환 테이블을 적용합니다. 호스트가 쓰는 하드웨어까지 매번 변환하면 그만큼 성능 비용이 생기기 때문입니다.&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;GPU를 한 장씩 나누어 주기 위한 IOMMU 그룹과 ACS&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;게스트마다 변환 테이블을 따로 두는 것만으로는 충분하지 않습니다. IOMMU는 CPU 쪽으로 올라오는 DMA 요청만 검사하기 때문입니다. 같은 PCIe 스위치 아래의 GPU와 NIC 등이 직접 데이터를 주고받으면(peer-to-peer) 트래픽은 스위치 안에서만 오가고 IOMMU를 거치지 않습니다. 이런 두 장치를 서로 다른 VM에 연결하면 한 VM의 장치가 다른 VM의 장치에 검사 없이 데이터를 보낼 수 있습니다. 그래서 서로 다른 VM에 연결할 PCIe 장치는 IOMMU를 거치지 않고는 서로 통신할 수 없도록 격리되어 있어야 합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;커널은 이렇게 IOMMU를 거치지 않고 서로 통신할 수 있는 PCIe 장치들을 하나의 IOMMU 그룹으로 묶습니다. VFIO는 이 그룹을 장치 연결의 최소 단위로 다루므로, 같은 그룹의 PCIe 장치는 서로 다른 VM에 나누어 연결할 수 없습니다. 또 그룹은 한 번에 QEMU 프로세스 하나만 열 수 있으므로, PCIe 장치 하나를 여러 VM이 함께 쓸 수도 없습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;GPU를 한 장씩 다른 VM에 연결하려면 GPU마다 그룹이 따로 있어야 합니다. PCIe 스위치의 ACS(Access Control Services)는 하위 포트 사이의 직접 전달을 막고 트래픽을 상위로 보내는 기능입니다. ACS가 켜져 있으면 커널은 각 PCIe 장치를 독립적으로 격리할 수 있다고 판단합니다. 실제로 ACS가 켜진 B200 서버에서는 IOMMU 그룹이 245개로 나뉘어 GPU 하나가 그룹 하나를 혼자 차지했습니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;$ ls /sys/kernel/iommu_groups &lt;span class=&quot;pl-k&quot;&gt;|&lt;/span&gt; wc -l
-        245
-        
-        $ ls /sys/kernel/iommu_groups/86/devices/
-        0000:17:00.0&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;그룹 86에는 GPU 하나(17:00.0)만 있으므로 이 GPU를 단독으로 게스트에 연결할 수 있습니다. 다만 ACS를 켜면 같은 스위치에 연결된 GPU와 NIC 사이의 데이터도 CPU 쪽 루트 컴플렉스를 거치게 됩니다. 이 성능 비용은 4편에서 GPUDirect RDMA를 설명할 때 다룹니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;호스트 드라이버에서 떼어 QEMU에 넘기는 VFIO&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;IOMMU 그룹이 나뉘어 있어도 GPU는 아직 호스트 드라이버에 바인딩되어 있습니다. Linux에서는 PCI 장치 하나에 드라이버 하나만 바인딩할 수 있으므로, 게스트 드라이버가 이 GPU를 제어하려면 먼저 호스트 드라이버에서 분리해야 합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;분리한 PCIe 장치를 VFIO의 PCI 장치용 드라이버인 vfio-pci에 바인딩하면 QEMU가 &lt;code class=&quot;notranslate&quot;&gt;/dev/vfio&lt;/code&gt; 아래의 인터페이스로 장치의 제어권을 넘겨받아 게스트에 연결할 수 있습니다. VFIO는 IOMMU 설정도 함께 관리하기 때문에 QEMU가 이 장치에 지정할 수 있는 메모리 주소는 IOMMU 테이블에 등록한 범위로 제한됩니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;저희 환경에서는 GPU Operator가 GPU를 자동으로 vfio-pci에 바인딩합니다. 직접 바인딩하는 과정은 NVMe를 예로 보겠습니다. 아래 명령은 root로 실행합니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;#&lt;/span&gt; 호스트 드라이버에서 분리&lt;/span&gt;
-        $ &lt;span class=&quot;pl-c1&quot;&gt;echo&lt;/span&gt; 0000:61:00.0 &lt;span class=&quot;pl-k&quot;&gt;&amp;gt;&lt;/span&gt; /sys/bus/pci/drivers/nvme/unbind
-        
-        &lt;span class=&quot;pl-c&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;#&lt;/span&gt; 다음에 이 장치를 잡을 드라이버 지정&lt;/span&gt;
-        $ &lt;span class=&quot;pl-c1&quot;&gt;echo&lt;/span&gt; vfio-pci &lt;span class=&quot;pl-k&quot;&gt;&amp;gt;&lt;/span&gt; /sys/bus/pci/devices/0000:61:00.0/driver_override
-        
-        &lt;span class=&quot;pl-c&quot;&gt;&lt;span class=&quot;pl-c&quot;&gt;#&lt;/span&gt; 다시 탐색시키면 vfio-pci에 바인딩됨&lt;/span&gt;
-        $ &lt;span class=&quot;pl-c1&quot;&gt;echo&lt;/span&gt; 0000:61:00.0 &lt;span class=&quot;pl-k&quot;&gt;&amp;gt;&lt;/span&gt; /sys/bus/pci/drivers_probe&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;세 명령은 성공해도 출력이 없어서 드라이버 링크로 결과를 확인합니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;$ basename &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;$(&lt;/span&gt;readlink /sys/bus/pci/devices/0000:61:00.0/driver&lt;span class=&quot;pl-pds&quot;&gt;)&lt;/span&gt;&lt;/span&gt;
-        vfio-pci&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;드라이버가 vfio-pci로 바뀌면 호스트의 &lt;code class=&quot;notranslate&quot;&gt;/dev/nvme2n1&lt;/code&gt; 같은 디스크 장치 파일은 사라지고 &lt;code class=&quot;notranslate&quot;&gt;/dev/vfio&lt;/code&gt; 아래에 이 NVMe의 IOMMU 그룹 번호로 된 장치 파일이 생깁니다. 이렇게 vfio-pci에 바인딩한 NVMe는 QEMU가 게스트에 연결하거나, 4편에서 다룰 SPDK(Storage Performance Development Kit)가 사용자 공간에서 직접 제어할 수 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-2%2Ffiles%2F2-03.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-2%2Ffiles%2F2-03.svg&quot; alt=&quot;nvme 드라이버와 vfio-pci에 각각 바인딩한 NVMe의 장치 파일과 용도&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;QEMU는 VFIO 장치 파일을 열어 PCIe 장치의 메모리 영역을 자신의 주소 공간에 &lt;code class=&quot;notranslate&quot;&gt;mmap&lt;/code&gt;하고, 게스트에도 이 영역을 노출합니다. PCIe 장치가 접근할 게스트 메모리 영역도 &lt;code class=&quot;notranslate&quot;&gt;ioctl&lt;/code&gt;로 IOMMU에 등록합니다. 아래는 실행 중인 VM의 QEMU 명령줄에서 GPU 연결 부분을 추린 결과입니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;$ tr &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;\0&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;&lt;/span&gt; &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;\n&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;&lt;/span&gt; &lt;span class=&quot;pl-k&quot;&gt;&amp;lt;&lt;/span&gt; /proc/&lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;$(&lt;/span&gt;pgrep -f qemu-system-x86_64 &lt;span class=&quot;pl-k&quot;&gt;|&lt;/span&gt; head -1&lt;span class=&quot;pl-pds&quot;&gt;)&lt;/span&gt;&lt;/span&gt;/cmdline &lt;span class=&quot;pl-k&quot;&gt;|&lt;/span&gt; grep vfio
-        vfio-pci,host=0000:dc:00.0,id=vfio-dea75a04,x-pci-vendor-id=0x10de,x-pci-device-id=0x2901,bus=rp-numa1-0&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이 한 줄이 GPU 하나를 게스트에 연결합니다. 주요 옵션의 뜻은 다음과 같습니다.&lt;/p&gt;
-        &lt;ul dir=&quot;auto&quot;&gt;
-        &lt;li&gt;&lt;code class=&quot;notranslate&quot;&gt;host=&lt;/code&gt;: 호스트 쪽 PCI 주소&lt;/li&gt;
-        &lt;li&gt;&lt;code class=&quot;notranslate&quot;&gt;x-pci-vendor-id=0x10de&lt;/code&gt;: 게스트에 보일 PCI 벤더 ID(0x10de는 NVIDIA)&lt;/li&gt;
-        &lt;li&gt;&lt;code class=&quot;notranslate&quot;&gt;bus=rp-numa1-0&lt;/code&gt;: PCIe 장치를 연결할 게스트의 가상 PCIe 루트 포트. 루트 포트가 속한 NUMA(non-uniform memory access) 노드에 따라 게스트 안의 GPU와 NIC 배치가 정해짐&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;p dir=&quot;auto&quot;&gt;PCIe 장치는 VM을 부팅하기 전에 QEMU 명령줄에 지정해 연결할 수도 있고(콜드 플러그), 부팅한 뒤에 추가할 수도 있습니다(핫 플러그). 다만 GPU처럼 메모리 영역이 큰 장치는 부팅할 때 주소 공간을 예약해 두어야 합니다. 게스트 커널보다 먼저 실행되는 게스트 펌웨어가 PCI 주소 공간을 배치하기 때문입니다. 그래서 저희는 &lt;code class=&quot;notranslate&quot;&gt;cold_plug_vfio = &quot;root-port&quot;&lt;/code&gt;로 설정해 GPU를 부팅 전에 루트 포트 아래에 연결했습니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;컨테이너에 연결할 장치를 알려 주는 CDI&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;GPU를 VM에 연결하는 것만으로는 컨테이너에서 GPU를 쓸 수 없습니다. 컨테이너에 장치 파일을 추가하고 드라이버 라이브러리를 마운트하며 환경 변수도 설정해야 합니다. CDI 이전에는 벤더가 이 작업을 훅으로 구현했는데, 훅을 연결하는 방식이 런타임마다 달라 containerd, CRI-O, Docker용 구현을 각각 만들어야 했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;CDI는 컨테이너에 무엇을 추가하고 설정할지를 런타임에 알려 주는 공통 형식입니다. 벤더가 &quot;이 이름의 CDI 디바이스를 요청하면 컨테이너 스펙을 이렇게 수정하라&quot;라는 내용을 CDI 스펙 파일에 써 두면, 런타임은 GPU인지 NVMe인지 구분할 필요 없이 이 파일대로 OCI(Open Container Initiative) 스펙을 수정합니다. CDI 디바이스 이름은 &lt;code class=&quot;notranslate&quot;&gt;vendor/class=device&lt;/code&gt; 형식으로 정합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;아래는 GPU 2장을 할당받은 Pod를 위해 B200 노드에 생성된 CDI 스펙입니다. 이 파일은 3편에서 다룰 DRA(동적 리소스 할당) 드라이버가 만듭니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;$ cat /var/run/cdi/kata-gpu.nks.ncloud.com-gpu-partition_&lt;span class=&quot;pl-k&quot;&gt;&amp;lt;&lt;/span&gt;claim UID&lt;span class=&quot;pl-k&quot;&gt;&amp;gt;&lt;/span&gt;.yaml
-        cdiVersion: 0.5.0
-        kind: kata-gpu.nks.ncloud.com/gpu-partition
-        devices:
-        - name: &lt;span class=&quot;pl-k&quot;&gt;&amp;lt;&lt;/span&gt;claim UID&lt;span class=&quot;pl-k&quot;&gt;&amp;gt;&lt;/span&gt;-id5-2gpu-34
-        containerEdits:
-        deviceNodes:
-        - path: /dev/vfio/vfio
-        - path: /dev/vfio/&lt;span class=&quot;pl-k&quot;&gt;&amp;lt;&lt;/span&gt;GPU 3의 IOMMU 그룹 번호&lt;span class=&quot;pl-k&quot;&gt;&amp;gt;&lt;/span&gt;
-        - path: /dev/vfio/&lt;span class=&quot;pl-k&quot;&gt;&amp;lt;&lt;/span&gt;GPU 4의 IOMMU 그룹 번호&lt;span class=&quot;pl-k&quot;&gt;&amp;gt;&lt;/span&gt;&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;code class=&quot;notranslate&quot;&gt;kata-gpu.nks.ncloud.com/gpu-partition=&amp;lt;claim UID&amp;gt;-id5-2gpu-34&lt;/code&gt;를 요청하면 containerd가 CDI 스펙에 적힌 VFIO 제어 파일(&lt;code class=&quot;notranslate&quot;&gt;/dev/vfio/vfio&lt;/code&gt;)과 GPU별 IOMMU 그룹 파일을 OCI 스펙에 추가합니다. 콜드 플러그용 GPU 정보는 kata shim이 kubelet에서 따로 조회해 QEMU 명령줄의 &lt;code class=&quot;notranslate&quot;&gt;-device vfio-pci&lt;/code&gt; 두 개를 구성합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-2%2Ffiles%2F2-04.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-2%2Ffiles%2F2-04.svg&quot; alt=&quot;CDI 디바이스 이름 하나가 VFIO 장치 파일로 확장되어 OCI 스펙에 들어가는 경로&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;GPU 8장 VM의 부팅 지연&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;GPU 한 장짜리 VM은 이 경로로 문제없이 부팅되었습니다. 그런데 업스트림 kata 기본 설정으로 GPU 8장 VM을 만들자 Pod가 ContainerCreating에서 멈췄다가 샌드박스 생성에 실패했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;kubelet은 샌드박스 생성을 4분까지 기다립니다(&lt;code class=&quot;notranslate&quot;&gt;runtime-request-timeout&lt;/code&gt; 기본값 2분의 2배). GPU 8장 VM은 이 4분 안에 부팅을 마치지 못했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;원인 가운데 하나는 QEMU가 &lt;code class=&quot;notranslate&quot;&gt;mmap&lt;/code&gt;하는 GPU 메모리 영역에 있었습니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;GPU 메모리 영역(BAR)과 페이지 폴트&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;PCIe 장치는 레지스터와 메모리를 물리 주소 공간의 한 구간으로 노출하고, CPU는 이 구간을 일반 메모리처럼 읽고 써서 장치를 제어합니다. 이 방식을 MMIO(memory-mapped I/O)라고 합니다. 노출할 주소 구간은 BAR(Base Address Register)에 기록되며 GPU는 보통 제어 레지스터용과 GPU 메모리(VRAM)용 BAR를 따로 둡니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;BAR의 위치와 크기는 sysfs의 &lt;code class=&quot;notranslate&quot;&gt;resource&lt;/code&gt; 파일에 BAR마다 한 줄씩 시작 주소, 끝 주소, 플래그 순서로 나옵니다. 아래는 B200 GPU 한 장의 &lt;code class=&quot;notranslate&quot;&gt;resource&lt;/code&gt; 파일 앞부분입니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;$ cat /sys/bus/pci/devices/0000:ed:00.0/resource
-        0x0000304000000000 0x0000304003ffffff 0x000000000014220c
-        0x0000000000000000 0x0000000000000000 0x0000000000000000
-        0x0000300000000000 0x0000303fffffffff 0x000000000014220c
-        0x0000000000000000 0x0000000000000000 0x0000000000000000
-        0x0000304004000000 0x0000304005ffffff 0x000000000014220c
-        ...&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;첫 줄(BAR0)은 64MiB의 제어 레지스터 영역이고, 셋째 줄(BAR2)은 GPU 메모리 전체를 노출하는 256GiB 영역입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;QEMU는 VM을 시작할 때 BAR 영역을 게스트 주소 공간에 매핑하고 다른 PCIe 장치가 DMA로 접근할 수 있도록 IOMMU에도 등록합니다. 이 등록 과정에서 아직 페이지 테이블 항목이 없는 페이지마다 페이지 폴트가 일어납니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;x86-64의 기본 페이지는 4KiB이므로 256GiB인 BAR2를 매핑하려면 GPU 한 장에 약 6,700만 개의 페이지가 필요합니다. 페이지마다 테이블 항목을 채우는 작업이 부팅 중에 일어나기 때문에, 페이지 수가 많을수록 매핑 시간과 VM 부팅 시간이 함께 늘어납니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;THP로 BAR 매핑 시간 줄이기&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;같은 BAR 영역을 더 큰 페이지로 매핑하면 처리해야 할 페이지 폴트 수를 줄일 수 있습니다. THP는 애플리케이션이 요청하지 않아도 커널이 2MiB 이상의 큰 페이지를 쓰는 기능입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;Linux 6.12 이후 커널의 vfio-pci는 BAR 영역의 페이지 폴트를 처리할 때 전역 THP 정책의 영향을 받습니다. 따라서 호스트에 &lt;code class=&quot;notranslate&quot;&gt;transparent_hugepage=always&lt;/code&gt;를 설정하면 BAR 영역도 큰 페이지로 매핑할 수 있습니다. 저희 환경에서는 이 설정으로 BAR가 1GiB 단위로 매핑됩니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;적용 전 노드의 커널 옵션은 아래와 같이 THP가 꺼진 상태였습니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;$ cat /proc/cmdline
-        BOOT_IMAGE=/vmlinuz-&lt;span class=&quot;pl-k&quot;&gt;&amp;lt;&lt;/span&gt;커널 버전&lt;span class=&quot;pl-k&quot;&gt;&amp;gt;&lt;/span&gt; ... transparent_hugepage=never pcie_aspm.policy=performance&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;THP를 &lt;code class=&quot;notranslate&quot;&gt;always&lt;/code&gt;로 바꾸면 BAR2 매핑에 필요한 페이지 수가 약 6,700만 개에서 256개로 줄어듭니다. &lt;code class=&quot;notranslate&quot;&gt;always&lt;/code&gt; 설정은 호스트의 다른 프로세스에도 적용되므로 저희는 GPU VM 전용 노드에만 적용했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-2%2Ffiles%2F2-05.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-2%2Ffiles%2F2-05.svg&quot; alt=&quot;같은 BAR 영역을 4KiB 페이지와 1GiB 페이지로 매핑할 때의 페이지 수&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;대용량 페이지로 게스트 메모리 할당 시간 줄이기&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;부팅 시간에 영향을 주는 것은 BAR만이 아닙니다. QEMU는 부팅 전에 게스트 메모리를 모두 할당하는데(&lt;code class=&quot;notranslate&quot;&gt;prealloc=on&lt;/code&gt; 옵션), B200 GPU 8장 VM의 게스트 메모리 2,688GiB를 4KiB 페이지로 관리하면 페이지 수가 7억 개를 넘습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;저희는 노드의 커널 옵션 &lt;code class=&quot;notranslate&quot;&gt;default_hugepagesz=1G hugepagesz=1G hugepages=2688&lt;/code&gt;로 1GiB 페이지 2,688개를 부팅할 때 미리 예약해 두었습니다. 예약한 메모리는 일반 Pod가 쓸 수 없기 때문에 이 설정 역시 GPU VM 전용 노드에만 적용했습니다. kata 설정에서는 &lt;code class=&quot;notranslate&quot;&gt;enable_hugepages = true&lt;/code&gt;로 게스트 메모리를 대용량 페이지로 구성했습니다. Pod가 &lt;code class=&quot;notranslate&quot;&gt;hugepages-1Gi&lt;/code&gt; 리소스로 필요한 양을 요청하면 GPU 8장 VM의 페이지 수를 2,688개로 줄일 수 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;다만 QEMU의 메모리 할당 속도는 VM의 vCPU 수에 비례하므로 vCPU가 적은 VM은 대용량 페이지를 써도 부팅이 늦어집니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;THP로 BAR 매핑 시간을 줄이고 1GiB 대용량 페이지로 메모리 할당 시간을 줄이자 4분 안에 부팅하지 못하던 GPU 8장 Pod가 141~151초에 Ready 상태가 되었습니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;VM 크기에 반영되지 않는 대용량 페이지 요청량&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;부팅 문제를 해결하고 나니 이번에는 VM 크기가 문제였습니다. 대용량 페이지를 예약하고 Pod에서 요청해도 원하는 크기의 VM이 만들어지지 않아 kata 코드를 수정해야 했습니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;업스트림 kata의 VM 크기 계산&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;아래 스펙을 예로 보겠습니다. Pod 전체 한도(&lt;code class=&quot;notranslate&quot;&gt;spec.resources&lt;/code&gt;)와 컨테이너 한도를 함께 지정하는 Pod 단위 &lt;code class=&quot;notranslate&quot;&gt;resources&lt;/code&gt; 형식입니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-yaml&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;&lt;span class=&quot;pl-ent&quot;&gt;spec&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;resources&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;limits&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;hugepages-1Gi&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;16Gi&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;containers&lt;/span&gt;:
-        - &lt;span class=&quot;pl-ent&quot;&gt;name&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;app&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;resources&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;limits&lt;/span&gt;:
-        &lt;span class=&quot;pl-ent&quot;&gt;cpu&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;4&lt;span class=&quot;pl-pds&quot;&gt;&quot;&lt;/span&gt;&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;memory&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;2Gi&lt;/span&gt;
-        &lt;span class=&quot;pl-ent&quot;&gt;hugepages-1Gi&lt;/span&gt;: &lt;span class=&quot;pl-s&quot;&gt;14Gi&lt;/span&gt;&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;업스트림 kata는 kata 설정의 기본 VM 메모리(&lt;code class=&quot;notranslate&quot;&gt;default_memory&lt;/code&gt;)에 컨테이너의 메모리 한도를 더해 VM 크기를 정하고 &lt;code class=&quot;notranslate&quot;&gt;hugepages-1Gi&lt;/code&gt; 요청량은 이 계산에 넣지 않습니다. 그래서 위 스펙으로 Pod를 만들면 사용자가 대용량 페이지를 14GiB 요청했는데도 VM은 &lt;code class=&quot;notranslate&quot;&gt;default_memory&lt;/code&gt; 8GiB와 메모리 한도 2GiB를 더한 10GiB로 생성됩니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;runc에서 &lt;code class=&quot;notranslate&quot;&gt;hugepages-1Gi&lt;/code&gt;는 컨테이너가 hugetlbfs로 쓸 수 있는 한도일 뿐입니다. 하지만 kata VM에서는 이 대용량 페이지가 게스트 메모리가 되고 게스트 애플리케이션은 이를 일반 메모리로 사용합니다. 따라서 VM 크기를 계산할 때 이 요청량이 빠지면 사용자가 요청한 메모리를 게스트 안에서 쓸 수 없습니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;Pod 요청량을 VM 크기에 반영하는 내부 수정&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;내부 수정본은 KubeVirt(Kubernetes에서 VM을 운영하는 프로젝트)가 게스트 메모리와 VM 오버헤드를 나누어 계산하는 방식을 참고했습니다. Pod 단위 요청량으로 VM 크기를 정하고, 컨테이너 한도는 게스트 안 컨테이너의 메모리 상한에 반영하도록 바꿨습니다. 위 스펙을 적용하면 Pod 단위 &lt;code class=&quot;notranslate&quot;&gt;hugepages-1Gi&lt;/code&gt; 값과 같은 16GiB의 VM이 생성됩니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;Pod 단위 &lt;code class=&quot;notranslate&quot;&gt;resources&lt;/code&gt; 대신 컨테이너 요청량에 RuntimeClass의 오버헤드를 더해도 같은 크기의 VM을 만들 수 있습니다. 4편의 Pod YAML 예시는 이 방식으로 작성했습니다. 이 수정은 업스트림에 &lt;a href=&quot;https://github.com/kata-containers/kata-containers/pull/13853&quot; rel=&quot;nofollow&quot;&gt;PR #13853&lt;/a&gt;으로 제안했습니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;호스트와 다른 게스트 NUMA 구성&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;게스트는 호스트의 소켓 구조를 알고 있을까요? 저희 환경의 호스트는 GPU 8장이 소켓 2개에 4장씩 연결된 NUMA 구조입니다. 그런데 업스트림 kata 기본 설정으로 만든 게스트는 이 구조를 모른 채 메모리를 할당했습니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;NUMA 노드 하나로 구성되는 업스트림 게스트&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;업스트림 kata의 기본 게스트에는 NUMA 노드가 하나뿐입니다. 게스트 프로그램은 모든 메모리와 GPU가 같은 거리에 있다고 보고 메모리를 할당합니다. 그 결과 GPU가 다른 소켓의 메모리로 복사하는 경우가 생기는데, 이 경로는 같은 소켓 안에서 복사할 때보다 느립니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이 상태에서 GPU 8장이 동시에 호스트 메모리로 복사할 때(device to host) 합산 대역폭은 409.9~411.8GB/s였습니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot;&gt;호스트와 같은 게스트 NUMA 구성&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;게스트도 호스트의 소켓 구분을 알 수 있도록 kata의 &lt;code class=&quot;notranslate&quot;&gt;enable_numa&lt;/code&gt;와 &lt;code class=&quot;notranslate&quot;&gt;numa_mapping&lt;/code&gt; 설정을 켰습니다. 이 설정은 게스트에 NUMA 노드 두 개를 만들고 GPU와 NIC를 각각 대응하는 게스트 NUMA 노드의 루트 포트에 연결합니다. 앞에서 본 QEMU 명령줄의 &lt;code class=&quot;notranslate&quot;&gt;bus=rp-numa1-0&lt;/code&gt;이 그 결과입니다. 두 설정은 업스트림 kata 기능이지만 NVIDIA GPU 설정에서는 기본으로 꺼져 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;게스트 메모리도 두 NUMA 노드로 나누고 각각 대응하는 호스트 소켓의 메모리에서 할당합니다. shim은 Pod를 생성할 때마다 호스트의 sysfs를 읽어 게스트 토폴로지를 구성합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-2%2Ffiles%2F2-06.svg&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202611-%EA%B9%80%EB%8F%99%ED%98%84-2%2Ffiles%2F2-06.svg&quot; alt=&quot;게스트 NUMA를 끈 업스트림 기본값과 enable_numa·numa_mapping을 켠 구성의 메모리·GPU 배치&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;아래는 B200 GPU 8장 VM의 QEMU 명령줄에서 메모리와 NUMA 부분만 추린 결과입니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;$ tr &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;\0&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;&lt;/span&gt; &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;\n&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;&lt;/span&gt; &lt;span class=&quot;pl-k&quot;&gt;&amp;lt;&lt;/span&gt; /proc/&lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;$(&lt;/span&gt;pgrep -f qemu-system-x86_64 &lt;span class=&quot;pl-k&quot;&gt;|&lt;/span&gt; head -1&lt;span class=&quot;pl-pds&quot;&gt;)&lt;/span&gt;&lt;/span&gt;/cmdline &lt;span class=&quot;pl-k&quot;&gt;|&lt;/span&gt; grep -E &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;numa-mem|^node,|^dist,|cores=&lt;span class=&quot;pl-pds&quot;&gt;&apos;&lt;/span&gt;&lt;/span&gt;
-        memory-backend-file,id=numa-mem0,size=1376256M,mem-path=/dev/hugepages,host-nodes=0,policy=bind,share=on,prealloc=on
-        node,nodeid=0,memdev=numa-mem0,cpus=0-118
-        memory-backend-file,id=numa-mem1,size=1376256M,mem-path=/dev/hugepages,host-nodes=1,policy=bind,share=on,prealloc=on
-        node,nodeid=1,memdev=numa-mem1,cpus=119-237
-        dist,src=0,dst=1,val=21
-        dist,src=1,dst=0,val=21
-        238,cores=119,threads=1,sockets=2,maxcpus=238&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;게스트 메모리가 호스트 소켓별로 나뉘어 할당되고 vCPU도 같은 기준으로 나뉩니다.&lt;/p&gt;
-        &lt;ul dir=&quot;auto&quot;&gt;
-        &lt;li&gt;&lt;code class=&quot;notranslate&quot;&gt;size=1376256M&lt;/code&gt;, &lt;code class=&quot;notranslate&quot;&gt;host-nodes=0&lt;/code&gt;·&lt;code class=&quot;notranslate&quot;&gt;host-nodes=1&lt;/code&gt;, &lt;code class=&quot;notranslate&quot;&gt;policy=bind&lt;/code&gt;, &lt;code class=&quot;notranslate&quot;&gt;mem-path=/dev/hugepages&lt;/code&gt;: 게스트 메모리 2,688GiB를 1,344GiB씩 나누어 호스트 소켓 0과 소켓 1의 1GiB 대용량 페이지에서 할당&lt;/li&gt;
-        &lt;li&gt;&lt;code class=&quot;notranslate&quot;&gt;cpus=0-118&lt;/code&gt;, &lt;code class=&quot;notranslate&quot;&gt;cpus=119-237&lt;/code&gt;: 게스트 NUMA 노드별 vCPU&lt;/li&gt;
-        &lt;li&gt;&lt;code class=&quot;notranslate&quot;&gt;dist&lt;/code&gt;: 두 NUMA 노드 사이의 거리를 게스트에 알림&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;p dir=&quot;auto&quot;&gt;호스트에서 &lt;code class=&quot;notranslate&quot;&gt;numastat&lt;/code&gt;으로 QEMU 프로세스의 메모리를 조회하면 실제 할당 위치를 확인할 수 있습니다. 값은 호스트 NUMA 노드 0, 노드 1, 합계 순서이고 단위는 MiB입니다.&lt;/p&gt;
-        &lt;div class=&quot;highlight highlight-source-shell&quot; dir=&quot;auto&quot;&gt;&lt;pre class=&quot;notranslate&quot;&gt;$ numastat -p &lt;span class=&quot;pl-s&quot;&gt;&lt;span class=&quot;pl-pds&quot;&gt;$(&lt;/span&gt;pgrep -f qemu-system-x86_64 &lt;span class=&quot;pl-k&quot;&gt;|&lt;/span&gt; head -1&lt;span class=&quot;pl-pds&quot;&gt;)&lt;/span&gt;&lt;/span&gt;
-        ...
-        Huge                   1376256.00      1376256.00      2752512.00
-        Heap                         0.11           46.64           46.74
-        Stack                        0.00            0.04            0.04
-        Private                      0.29          502.77          503.05
-        ----------------  --------------- --------------- ---------------
-        Total                  1376256.39      1376805.45      2753061.84&lt;/pre&gt;&lt;/div&gt;
-        &lt;p dir=&quot;auto&quot;&gt;대용량 페이지로 잡은 게스트 메모리가 두 NUMA 노드에 1,376,256MiB씩 할당되어 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이 구성을 적용하자 GPU에서 호스트로 복사하는 합산 대역폭은 459.0GB/s로 올랐고 반대 방향(host to device)은 차이가 없었습니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;부팅·메모리 구성 적용 전후 비교&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;THP, 대용량 페이지, 게스트 NUMA 설정을 적용하기 전과 후를 B200 서버에서 비교했습니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;항목&lt;/th&gt;
-        &lt;th&gt;적용 전&lt;/th&gt;
-        &lt;th&gt;적용 후&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;구성&lt;/td&gt;
-        &lt;td&gt;kata 기본 배포, 호스트 커널 6.8, THP=never&lt;/td&gt;
-        &lt;td&gt;내부 수정본, 호스트 커널 6.17, THP=always&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;GPU 8장 Pod 부팅 시간(생성부터 Ready까지)&lt;/td&gt;
-        &lt;td&gt;4분 안에 부팅하지 못해 샌드박스 생성 실패&lt;/td&gt;
-        &lt;td&gt;141~151초&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;&lt;code class=&quot;notranslate&quot;&gt;hugepages-1Gi&lt;/code&gt; 요청량&lt;/td&gt;
-        &lt;td&gt;VM 크기에 반영되지 않음&lt;/td&gt;
-        &lt;td&gt;게스트 메모리로 사용&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;게스트 토폴로지&lt;/td&gt;
-        &lt;td&gt;NUMA 노드 1개&lt;/td&gt;
-        &lt;td&gt;NUMA 노드 2개, GPU 4+4&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;마치며&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;2편에서는 GPU가 IOMMU, VFIO, CDI를 거쳐 VM 안의 컨테이너에 도착하는 과정을 따라간 뒤 GPU 8장 VM에서 생긴 세 문제를 해결했습니다. 계층을 갖추는 것만으로는 부족했고, BAR와 게스트 메모리의 페이지 크기, VM 크기 계산, 게스트 NUMA 구성까지 조정해야 GPU 8장 VM을 운영할 수 있었습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;3편에서는 GPU 8장 가운데 VM에 함께 연결할 수 있는 조합을 Fabric Manager가 정한 파티션 단위로 고르는 문제에서 출발해, 이번 편에서 본 CDI 스펙 파일을 만드는 DRA 드라이버까지 다룹니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot;&gt;참고 자료&lt;/h2&gt;
-        &lt;ul dir=&quot;auto&quot;&gt;
-        &lt;li&gt;&lt;a href=&quot;https://docs.kernel.org/driver-api/vfio.html&quot; rel=&quot;nofollow&quot;&gt;VFIO&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;&lt;a href=&quot;https://kubevirt.io/user-guide/compute/resources_requests_and_limits/&quot; rel=&quot;nofollow&quot;&gt;KubeVirt memory overhead&lt;/a&gt;&lt;/li&gt;
         &lt;/ul&gt;&lt;/body&gt;&lt;/html&gt;
       </content:encoded>
     </item>
