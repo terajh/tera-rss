@@ -4,7 +4,94 @@
     <title>dev RSS - Andy Bell</title>
     <link>https://piccalil.li/</link>
     <description>Andy Bell RSS 피드</description>
-    <lastBuildDate>Thu, 10 Dec 2026 05:59:59 GMT</lastBuildDate>
+    <lastBuildDate>Fri, 11 Dec 2026 07:59:05 GMT</lastBuildDate>
+    <item>
+      <title>A primer on the @starting-style rule?</title>
+      <link>https://piccalil.li/blog/a-primer-on-the-starting-style-rule/?ref=main-rss-feed</link>
+      <guid>https://piccalil.li/blog/a-primer-on-the-starting-style-rule/?ref=main-rss-feed</guid>
+      <pubDate>Thu, 10 Dec 2026 11:55:00 GMT</pubDate>
+      <content:encoded>
+        &lt;p&gt;The &lt;a href=&quot;https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@keyframes&quot;&gt;&lt;code&gt;@keyframes&lt;/code&gt; rule&lt;/a&gt; has enabled multi-step animations for years. For simple state changes however, it’s better to use the &lt;code&gt;transition&lt;/code&gt; property, because transitions can be interrupted at any time and revert cleanly. The downside though, is that for elements that are newly added to the DOM or become visible via &lt;code&gt;display: none&lt;/code&gt;, there’s no initial value, so no transition occurs. This is exactly where &lt;a href=&quot;https://developer.mozilla.org/en-US/docs/Web/CSS/Reference/At-rules/@starting-style&quot;&gt;&lt;code&gt;@starting-style&lt;/code&gt;&lt;/a&gt; comes in to help.&lt;/p&gt;
+        &lt;p&gt;It has been a baseline feature since August 2024 and is now available to about &lt;a href=&quot;https://caniuse.com/mdn-css_at-rules_starting-style&quot;&gt;93% of users&lt;/a&gt;. It allows you to design transitions for elements that are initially invisible, because they are added to the DOM via a JavaScript process or had their visibility toggled from &lt;code&gt;display: none&lt;/code&gt;, for example.&lt;/p&gt;
+        &lt;p&gt;This is possible by defining the styles in a &lt;code&gt;@starting-style&lt;/code&gt; block, from which the transition then begins.&lt;/p&gt;
+        &lt;pre&gt;&lt;code&gt;@starting-style {
+        /* your starting styles */
+        }
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;&lt;/p&gt;
+        &lt;h2&gt;How to use&lt;/h2&gt;
+        &lt;p&gt;There are two different ways to apply the rule in your CSS. Firstly, as its own block that contains the selectors that you&apos;d want to target, much like a media query, or container query:&lt;/p&gt;
+        &lt;pre&gt;&lt;code&gt;@starting-style {
+        .myselector {
+        /* your starting styles */
+        }
+        /* other selectors */
+        }
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;Or as a block, nested inside your targeted selector:&lt;/p&gt;
+        &lt;pre&gt;&lt;code&gt;.myselector {
+        /* other styles */
+        @starting-style {
+        /* your starting styles */
+        }
+        }
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;It’s important to note that &lt;code&gt;@starting-style&lt;/code&gt; does not have higher or special specificity calculation. Therefore, it has the same specificity as normal rules. Consequently, the starting styles must either be applied after the final styles or marked with &lt;code&gt;!important&lt;/code&gt;. Otherwise, the normal styles will take precedence and the transition will not work.&lt;/p&gt;
+        &lt;p&gt;Since the &lt;code&gt;!important&lt;/code&gt; keyword can lead to unpleasant surprises or hours of debugging as the project progresses, it’s worth &lt;a href=&quot;https://piccalil.li/blog/a-primer-on-the-cascade-and-specificity/#the-c-in-css-stands-for-cascade&quot;&gt;relying on source order&lt;/a&gt; right from the start. Keep it simple!&lt;/p&gt;
+        &lt;pre&gt;&lt;code&gt;.myselector {
+        /* CSS Styling */
+        opacity: 1;
+        transition: opacity 0.5s;
+        
+        @starting-style {
+        opacity: 0; /* wins via source order */
+        }
+        }
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;If you&apos;re already using &lt;a href=&quot;https://css-tricks.com/css-cascade-layers/&quot;&gt;Cascade Layers&lt;/a&gt; in your project or are slightly familiar with those, you can also solve this cascading issue by putting the starting styles in a layer declared later, provided that the remaining styles are also in a layer.&lt;/p&gt;
+        &lt;p&gt;Here’s the pattern in action:&lt;/p&gt;
+        &lt;p&gt;&lt;/p&gt;&lt;p&gt;See the Pen &lt;a href=&quot;https://codepen.io/piccalilli/pen/qEmvXge&quot;&gt;Starting-style when created in DOM&lt;/a&gt; by Andy Bell (&lt;a href=&quot;https://codepen.io/piccalilli/&quot;&gt;@piccalilli&lt;/a&gt;) on &lt;a href=&quot;https://codepen.io&quot;&gt;CodePen&lt;/a&gt;.&lt;/p&gt;&lt;p&gt;&lt;/p&gt;
+        &lt;p&gt;The list items don’t exist until you click “Add item”, and JavaScript creates them on the fly. Thanks to &lt;code&gt;@starting-style&lt;/code&gt; , they still fade and slide into place instead of just popping up.&lt;/p&gt;
+        &lt;p&gt;&lt;/p&gt;
+        &lt;h2&gt;What about fading out?&lt;/h2&gt;
+        &lt;p&gt;As mentioned above, even elements that are revealed from &lt;code&gt;display: none&lt;/code&gt; can be animated using &lt;code&gt;@starting-style&lt;/code&gt;, even though they have no initial value to transition &lt;em&gt;from&lt;/em&gt; when they appear.&lt;/p&gt;
+        &lt;p&gt;Things get interesting when they fade out, as &lt;code&gt;display&lt;/code&gt; cannot be animated smoothly and therefore jumps immediately to &lt;code&gt;none&lt;/code&gt;. The element disappears before the transition can even begin. The &lt;code&gt;allow-discrete&lt;/code&gt; keyword helps here: it ensures that &lt;code&gt;display&lt;/code&gt; changes only at the end of the transition.&lt;/p&gt;
+        &lt;pre&gt;&lt;code&gt;.myselector {
+        display: none;
+        opacity: 0;
+        transition: opacity 0.3s, display 0.3s allow-discrete;
+        }
+        
+        .myselector.open {
+        display: block;
+        opacity: 1;
+        
+        @starting-style {
+        opacity: 0;
+        }
+        }
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;&lt;code&gt;@starting-style&lt;/code&gt; ensures a clean fade-in, while &lt;code&gt;allow-discrete&lt;/code&gt; ensures a smooth fade-out. Only together do they create a seamless transition in both directions.&lt;/p&gt;
+        &lt;h2&gt;Why not just use &lt;code&gt;@keyframes&lt;/code&gt;?&lt;/h2&gt;
+        &lt;p&gt;A major advantage of this solution becomes apparent when a transition is interrupted by the user, such as when an interactive element is opened and immediately closed again. In this case, a keyframe animation stops abruptly, the element jumps back to its normal style or to the starting value of the fade-out animation, resulting in a visible jerk.&lt;/p&gt;
+        &lt;p&gt;A transition, on the other hand, reverts from the current point where it was interrupted. If the element was only halfway through fading in, it will fade out again starting exactly from that halfway point. The transition remains smooth in every situation, without any additional JavaScript for the animation itself.&lt;/p&gt;
+        &lt;p&gt;Click the buttons to see the difference. Notice how when you cancel the &lt;code&gt;@keyframes&lt;/code&gt; animation, regardless of where it is in the timeline, it’ll jump to full opacity, whereas the &lt;code&gt;transition&lt;/code&gt; version cancels from where it was.&lt;/p&gt;
+        &lt;p&gt;&lt;/p&gt;&lt;p&gt;See the Pen &lt;a href=&quot;https://codepen.io/piccalilli/pen/GgWzxzG&quot;&gt;Starting-style Transition&lt;/a&gt; by Andy Bell (&lt;a href=&quot;https://codepen.io/piccalilli/&quot;&gt;@piccalilli&lt;/a&gt;) on &lt;a href=&quot;https://codepen.io&quot;&gt;CodePen&lt;/a&gt;.&lt;/p&gt;&lt;p&gt;&lt;/p&gt;
+        &lt;h2&gt;Progressive enhancement&lt;/h2&gt;
+        &lt;p&gt;What happens with browsers that don’t recognize &lt;code&gt;@starting-style&lt;/code&gt;? Well, it’s actually not that complicated because browsers running on an outdated version or that don’t support this rule just ignore &lt;code&gt;@starting-style&lt;/code&gt;, thanks to CSS’ declarative nature. The element appears and disappears without animation.&lt;/p&gt;
+        &lt;p&gt;Of course, the &lt;a href=&quot;https://www.w3.org/WAI/WCAG22/quickref/&quot;&gt;WCAG Accessibility Guidelines&lt;/a&gt; must also be taken into account here. This includes considering users who have enabled reduce motion in their operating system settings, for example, because animations trigger dizziness or nausea for them. The browser does not automatically disable transitions in this case; you have to handle that yourself. However, with the &lt;code&gt;prefers-reduced-motion&lt;/code&gt; media query, a few lines of code are all it takes:&lt;/p&gt;
+        &lt;pre&gt;&lt;code&gt;@media (prefers-reduced-motion: reduce) {
+        .myselector {
+        transition: none; 
+        }
+        }
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;This is more relevant for movement-based transitions, rather than fade-in, fade-out transitions though.&lt;/p&gt;
+        &lt;h2&gt;Wrapping up&lt;/h2&gt;
+        &lt;p&gt;With &lt;code&gt;@starting-style&lt;/code&gt; and &lt;code&gt;allow-discrete&lt;/code&gt;, CSS fills a gap that previously could only be addressed with &lt;code&gt;@keyframes&lt;/code&gt; or JavaScript tricks. Just a few lines are all it takes for elements to appear and disappear just as smoothly as they do during any other state transition.&lt;/p&gt;
+        &lt;p&gt;Thanks to progressive enhancement, you can already use this rule without hesitation. In the worst-case scenario, there just won’t be any animation, which is a perfectly good &lt;a href=&quot;https://piccalil.li/blog/its-about-time-i-tried-to-explain-what-progressive-enhancement-actually-is/#what-is-a-minimum-viable-experience&quot;&gt;minimum viable experience&lt;/a&gt;.&lt;/p&gt;
+      </content:encoded>
+    </item>
     <item>
       <title>The Index: Issue #209</title>
       <link>https://piccalil.li/the-index/209/?ref=main-rss-feed</link>
@@ -169,36 +256,6 @@
         &lt;p&gt;We&apos;re not just a newsletter, but also a design and tech education publisher and until December 4, you can &lt;strong&gt;save a massive 50% off all of our courses&lt;/strong&gt;. It&apos;s the lowest price any of the courses have been since pre-orders.&lt;/p&gt;
         &lt;p&gt;Every course purchase is distributed equally between author and publisher. Anything we keep gets invested right back into Piccalilli to provide as much free education as possible.&lt;/p&gt;
         &lt;p&gt;&lt;a href=&quot;https://piccalil.li/black-friday/?utm_source=the-index&amp;utm_medium=newsletter&quot;&gt;Get half price courses&lt;/a&gt;&lt;/p&gt;
-      </content:encoded>
-    </item>
-    <item>
-      <title>A round-up of round-ups of Black Friday deals</title>
-      <link>https://piccalil.li/links/black-friday-deals-2026/?ref=main-rss-feed</link>
-      <guid>https://piccalil.li/links/black-friday-deals-2026/?ref=main-rss-feed</guid>
-      <pubDate>Fri, 27 Nov 2026 00:55:00 GMT</pubDate>
-      <content:encoded>
-        &lt;p&gt;The independent education community are really coming together this year to give each other a foot-up. It&apos;s in response to &lt;a href=&quot;https://bell.bz/in-response-to-the-death-of-web-development-education/&quot;&gt;the bad times&lt;/a&gt; we&apos;ve gone through and we&apos;ve ended up becoming a nice, tight community.&lt;/p&gt;
-        &lt;p&gt;We&apos;re all determined to push on in 2027 and give you, the readers, the good stuff as we navigate more and more change in our industry. The tighter the industry community is, the better for everyone. Us independent educators and publishers &lt;a href=&quot;https://piccalil.li/blog/if-we-stop-we-lose/&quot;&gt;won&apos;t stop&lt;/a&gt; and will try to be at the centre of that.&lt;/p&gt;
-        &lt;p&gt;Traditionally, we&apos;ve done a round up of Black Friday deals on Black Friday itself here, but this year, we&apos;re mixing it up a bit. We&apos;re rounding up the other round-ups. The hope is to give as many as possible a signal boost at what is the &lt;a href=&quot;https://piccalil.li/links/black-friday-2026-is-live/&quot;&gt;most important time of year&lt;/a&gt;.&lt;/p&gt;
-        &lt;p&gt;If you can, support independents so we can all move into 2027 with a boost. We all win then 💛&lt;/p&gt;
-        &lt;h2&gt;CSS-Tricks&lt;/h2&gt;
-        &lt;p&gt;Our very good friends over at CSS-Tricks have &lt;a href=&quot;https://css-tricks.com/2027-front-end-black-friday-deals/&quot;&gt;compiled a big collection of courses and resources&lt;/a&gt;, broken down by discipline for you to browse through. They have also released a new book that&apos;s on sale too!&lt;/p&gt;
-        &lt;h2&gt;Sara Soueidan&lt;/h2&gt;
-        &lt;p&gt;&lt;a href=&quot;https://buttondown.com/SaraSoueidan/archive/favorite-things-friday-2-the-black-edition/&quot;&gt;Sara&apos;s list&lt;/a&gt; is focused on front-end, design systems and accessibility, which is very handy for those looking for a more filtered collection.&lt;/p&gt;
-        &lt;h2&gt;Brad Frost&lt;/h2&gt;
-        &lt;p&gt;Brad has an important message about community too in &lt;a href=&quot;https://bradfrost.com/blog/post/navigating-this-moment-together/&quot;&gt;his round-up&lt;/a&gt;, followed by a vast array of independent educator&apos;s course sales.&lt;/p&gt;
-        &lt;h2&gt;Baldur Bjarnason&lt;/h2&gt;
-        &lt;p&gt;I like the intro to &lt;a href=&quot;https://www.baldurbjarnason.com/2026/theres-hope-on-the-other-side/&quot;&gt;Baldur&apos;s list&lt;/a&gt;. He&apos;s covered a lot of the &lt;em&gt;grim&lt;/em&gt;, but there&apos;s a lot to be hopeful for too!&lt;/p&gt;
-        &lt;h2&gt;Special mentions&lt;/h2&gt;
-        &lt;p&gt;We just want to link out to a couple of deals that you might have missed too:&lt;/p&gt;
-        &lt;ol&gt;
-        &lt;li&gt;PolyPane (our favourite development browser) has a &lt;a href=&quot;https://polypane.app/black-friday/&quot;&gt;great, up to 25% discount running&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;You can get &lt;a href=&quot;https://every-layout.dev/&quot;&gt;Every Layout for half price&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Declan created a &lt;a href=&quot;https://bsky.app/profile/vale.rocks/post/3n2zoy4zlf22s&quot;&gt;handy thread of deals on Bluesky&lt;/a&gt;&lt;/li&gt;
-        &lt;/ol&gt;
-        &lt;p&gt;Lastly, here&apos;s our deals 👇&lt;/p&gt;
-        &lt;p&gt;&lt;/p&gt;
-        &lt;p&gt;&lt;a href=&quot;https://piccalil.li/black-friday&quot;&gt;Check it out!&lt;/a&gt;&lt;/p&gt;
       </content:encoded>
     </item>
   </channel>

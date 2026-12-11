@@ -4,12 +4,46 @@
     <title>dev RSS - Raymond Camden</title>
     <link>https://www.raymondcamden.com/</link>
     <description>Raymond Camden RSS 피드</description>
-    <lastBuildDate>Thu, 10 Dec 2026 06:00:05 GMT</lastBuildDate>
+    <lastBuildDate>Fri, 11 Dec 2026 07:59:11 GMT</lastBuildDate>
+    <item>
+      <title>Building My Blog Recap - Two Ways</title>
+      <link>https://www.raymondcamden.com/2026/12/10/building-my-blog-recap-two-ways</link>
+      <guid>https://www.raymondcamden.com/2026/12/10/building-my-blog-recap-two-ways</guid>
+      <pubDate>Fri, 11 Dec 2026 07:34:10 GMT</pubDate>
+      <content:encoded>
+        &lt;p&gt;The year isn&apos;t technically over, and heck, we aren&apos;t even half way through December, but a week or so ago it occurred to me that it would be kind of cool to create a &amp;quot;Wrapped&amp;quot; type stats page for the year in the same theme as Spotify&apos;s famous yearly round up. (If you&apos;re curious, I listened to over sixty one thousand minutes of music this year.) I took a stab at this with an AI agent, and I liked it so much I did it again. Let me share both results.&lt;/p&gt;
+        &lt;h2 id=&quot;unwrapped-via-antigravity&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#unwrapped-via-antigravity&quot;&gt;Unwrapped via Antigravity&lt;/a&gt;&lt;/h2&gt;
+        &lt;p&gt;My primary agent harness right now is Google&apos;s Antigravity so I went to that first. I used this prompt:&lt;/p&gt;
+        &lt;div class=&quot;callout&quot;&gt;lets make a fun unwrapped for 2026. i may run this prompt again closer to the end of year, but show me what you can build. the output should be a self-contained html page&lt;/div&gt;
+        &lt;p&gt;As you can tell, I had planned to run the prompt again with the most recent content and as a test, I went ahead and asked it to update it&apos;s report to bring it up to today and it did so swimmingly. (How often do I get to use that word? Not enough.)&lt;/p&gt;
+        &lt;p&gt;At some point I told Gemini to be a bit snarky, and honestly, I &lt;em&gt;really&lt;/em&gt; love some of the snark in what it created, especially this bit on the first page (emphasis mine):&lt;/p&gt;
+        &lt;p&gt;&amp;quot;Another year of shipping vanilla web demos, wiring AI into browsers, migrating Mastodon bots, putting up Christmas lights on November 2nd, and &lt;strong&gt;stubbornly refusing to touch React.&lt;/strong&gt;&amp;quot;&lt;/p&gt;
+        &lt;p&gt;You can check it out full screen &lt;a href=&quot;https://www.raymondcamden.com/unwrapped-2026.html&quot;&gt;here&lt;/a&gt; or play with it below. The last page has a nice surprise I didn&apos;t even ask for.&lt;/p&gt;
+        &lt;iframe src=&quot;https://www.raymondcamden.com/unwrapped-2026.html&quot; width=&quot;100%&quot; height=&quot;800&quot;&gt;&lt;/iframe&gt;
+        &lt;h2 id=&quot;unwrapped-via-netlify&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#unwrapped-via-netlify&quot;&gt;Unwrapped via Netlify&lt;/a&gt;&lt;/h2&gt;
+        &lt;p&gt;Not content with just one take, I thought I&apos;d ask Netlify&apos;s agent to give it a shot via their &lt;a href=&quot;https://www.netlify.com/platform/agent-runners/&quot;&gt;Agent Runners&lt;/a&gt; feature. This is a part of Netlify I&apos;ve ignored for a while as I was more comfortable doing my agentic work locally. I was wrong to sleep on this. I tried it the first time a few months ago and was honestly blown away by how well it worked. I scaffolded an entire project, modified it as I tested it, all via their dashboard. I did end up moving that project locally and working with Antigravity again, but I was really, &lt;em&gt;really&lt;/em&gt; impressed with how well it worked.&lt;/p&gt;
+        &lt;p&gt;Given that, I went with this prompt:&lt;/p&gt;
+        &lt;div class=&quot;callout&quot;&gt;Looking at my blog, focused on 2026 only, build a &quot;Unwrapped&quot; single page HTML experience like Spotify&apos;s Unwrapped. It should be fun and full of numbers.&lt;/div&gt;
+        &lt;p&gt;For this one too I went ahead and asked for an update this morning so the result matches everything I&apos;ve written so far (except for this post which isn&apos;t in my source control yet). Now, this time the Agent messed up a bit - it accidentally edited the file Antigravity had made. I had to push back with:&lt;/p&gt;
+        &lt;div class=&quot;callout&quot;&gt;ouch - you messed up. previously you had built unwrapped.liquid. unwrapped-2026 was built by another agent. undo your change - and update the file you built originally&lt;/div&gt;
+        &lt;p&gt;Which gave me this response:&lt;/p&gt;
+        &lt;div class=&quot;callout&quot;&gt;An earlier change in this session edited the wrong Unwrapped page, src/unwrapped-2026.html, which was built separately. That edit was undone, and the file is back exactly as it was in the last commit.
+        &lt;p&gt;The intended page, /unwrapped/ (src/unwrapped.liquid), needed no code changes. It has no hardcoded numbers: every stat is calculated from the 2026 posts each time the site builds. Running its data script against the current posts shows it already includes all three December posts (the &amp;quot;New On Streaming&amp;quot; movie list, the streaming movie email service and zip files in Eleventy). It now shows 99 posts, about 65K words, 8,246 lines of code across 350 code blocks, and JavaScript as the top tag with 50 posts. Eleventy moved into the top five tags, and December appears in the monthly chart with 3 posts, marked as still in progress. The site&apos;s latest production deploy (December 8) already built these numbers, so the live page is current, and new posts will keep showing up automatically.&lt;/div&gt;&lt;/p&gt;
+        &lt;p&gt;Oops. It looks like I completely missed that Netlify&apos;s agent had made their implementation dynamic which means no updating as needed. Now, on first blush, that seems like the perfect solution, but it did this via a new data file it added to my Eleventy site, &lt;code&gt;unwrapped.js&lt;/code&gt;. That&apos;s... kinda cool... and I can literally change one variable for 2027, but it misses out on some of the commentary you get in the Antigravity version.&lt;/p&gt;
+        &lt;p&gt;I can absolutely see the merit in both approaches to be honest, and I wish I could say I was smart enough to have planned this, but my readers know better.&lt;/p&gt;
+        &lt;p&gt;
+        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/12/accidents.jpg&quot; loading=&quot;lazy&quot; alt=&quot;We don&apos;t make mistakes - we just have happy accidents&quot; class=&quot;imgborder imgcenter&quot;&gt;
+        &lt;/p&gt;
+        &lt;p&gt;Ok, so you can view this version &lt;a href=&quot;https://www.raymondcamden.com/unwrapped&quot;&gt;here&lt;/a&gt; or below:&lt;/p&gt;
+        &lt;iframe src=&quot;https://www.raymondcamden.com/unwrapped&quot; width=&quot;100%&quot; height=&quot;800&quot;&gt;&lt;/iframe&gt;
+        &lt;p&gt;What do you think?&lt;/p&gt;
+      </content:encoded>
+    </item>
     <item>
       <title>Supporting Zip Files in Eleventy</title>
       <link>https://www.raymondcamden.com/2026/12/08/supporting-zip-files-in-eleventy</link>
       <guid>https://www.raymondcamden.com/2026/12/08/supporting-zip-files-in-eleventy</guid>
-      <pubDate>Thu, 10 Dec 2026 05:34:54 GMT</pubDate>
+      <pubDate>Fri, 11 Dec 2026 07:34:10 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;As I go through my list of blog ideas in my (soon to pass) Microsoft To Do app, I came across this line item from &lt;em&gt;way&lt;/em&gt; back in June of 2022: &amp;quot;Add support for .zip to Eleventy&amp;quot;. With things being incredibly slow this week, I thought it would be a good time to tackle that idea and take it off the list. Before getting into any code, it&apos;s important to understand what exactly I&apos;m talking about here.&lt;/p&gt;
         &lt;p&gt;Eleventy is incredibly flexible and configurable. By default, zip files aren&apos;t recognized by the tool and will be ignored, but if you simply want to copy them out to your build so they&apos;re accessible, it&apos;s as trivial as:&lt;/p&gt;
@@ -140,7 +174,7 @@
       <title>Creating a New Streaming Movie Email Service</title>
       <link>https://www.raymondcamden.com/2026/12/07/creating-a-new-streaming-movie-email-service</link>
       <guid>https://www.raymondcamden.com/2026/12/07/creating-a-new-streaming-movie-email-service</guid>
-      <pubDate>Thu, 10 Dec 2026 05:34:54 GMT</pubDate>
+      <pubDate>Fri, 11 Dec 2026 07:34:10 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Last week I &lt;a href=&quot;https://www.raymondcamden.com/2026/12/02/building-my-own-new-on-streaming-movie-list&quot;&gt;blogged&lt;/a&gt; about a &amp;quot;new on streaming services&amp;quot; page I added to my blog. You can click that link to learn more about how I built it, or just look at my &lt;a href=&quot;/shows&quot;&gt;Shows&lt;/a&gt; page to see the end result. I made use of the &lt;em&gt;excellent&lt;/em&gt; &lt;a href=&quot;https://www.movieofthenight.com/about/api&quot;&gt;Movie of the Night&lt;/a&gt; API to create it. While that page serves as a great way to see what&apos;s available &lt;em&gt;now&lt;/em&gt;, I also wanted a preview of upcoming releases, and that&apos;s what I built next.&lt;/p&gt;
         &lt;p&gt;As I mentioned in the previous post, the Movie of the Night service has a &lt;a href=&quot;https://docs.movieofthenight.com/resource/changes#get-changes&quot;&gt;Changes&lt;/a&gt; API that tells you what&apos;s changed on various streaming services. For my previous demo, I focused on items that were newly added. For my new service, I simply switched to upcoming items.&lt;/p&gt;
@@ -208,7 +242,7 @@
       <title>Building My Own &quot;New On Streaming&quot; Movie List</title>
       <link>https://www.raymondcamden.com/2026/12/02/building-my-own-new-on-streaming-movie-list</link>
       <guid>https://www.raymondcamden.com/2026/12/02/building-my-own-new-on-streaming-movie-list</guid>
-      <pubDate>Thu, 10 Dec 2026 05:34:54 GMT</pubDate>
+      <pubDate>Fri, 11 Dec 2026 07:34:10 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;TLDR - If you want programmatic access to what&apos;s playing on streaming services, across the world, the &lt;a href=&quot;https://www.movieofthenight.com/about/api&quot;&gt;Movie of the Night&lt;/a&gt; API is an excellent service with an &lt;em&gt;incredibly&lt;/em&gt; generous &lt;a href=&quot;https://www.movieofthenight.com/about/api/pricing&quot;&gt;free tier&lt;/a&gt;. I used it to build my own personal &amp;quot;what&apos;s new&amp;quot; page &lt;a href=&quot;https://www.raymondcamden.com/shows&quot;&gt;here&lt;/a&gt;. Want the details? Keep reading.&lt;/p&gt;
         &lt;h2 id=&quot;the-problem&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#the-problem&quot;&gt;The Problem&lt;/a&gt;&lt;/h2&gt;
@@ -395,7 +429,7 @@
       <title>Using SearchApi to Feed my Need for Mashups</title>
       <link>https://www.raymondcamden.com/2026/11/30/using-searchapi-to-feed-my-need-for-mashups</link>
       <guid>https://www.raymondcamden.com/2026/11/30/using-searchapi-to-feed-my-need-for-mashups</guid>
-      <pubDate>Thu, 10 Dec 2026 05:34:54 GMT</pubDate>
+      <pubDate>Fri, 11 Dec 2026 07:34:10 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Probably around twenty years ago, I was walking around the house when a commercial on TV stopped me in my tracks. It was some dumb commercial for Coors and very much a typical beer commercial, but halfway through the ad the song morphed into another, and both songs played together. I didn&apos;t know it at the time, but it was an example of the mashup genre. As a genre, &lt;a href=&quot;https://en.wikipedia.org/wiki/Mashup_(music)&quot;&gt;mashups&lt;/a&gt; have been around since the late 60s so it definitely wasn&apos;t even new back then, but I&apos;ve been fascinated by them for quite some time. (If you&apos;re curious, this &lt;a href=&quot;https://bootiemashup.com/bootie-top-10-januaryfebruary-2016/dj-tripp-enjoy-the-sorry-justin-bieber-vs-depeche-mode-2/&quot;&gt;track&lt;/a&gt; is probably my favorite.)&lt;/p&gt;
         &lt;p&gt;While I love the genre, I don&apos;t really have a great way of keeping up with the latest releases. That&apos;s 100% my laziness of course, but I thought it might be a good way to use automation to bring me new tracks when I&apos;m in the mood. &lt;a href=&quot;https://www.searchapi.io/?utm_source=dev&amp;amp;utm_medium=ambassador&amp;amp;utm_campaign=raymondcamden.com&quot;&gt;SearchApi&lt;/a&gt; is an API provider that wraps multiple different search engines and sites and provides a programmatic way to get data. While they highlight wrapping Google search most prominently, their APIs cover a wealth of different services, including Amazon, Reddit, YouTube, TikTok and more.&lt;/p&gt;
@@ -984,7 +1018,7 @@
       <title>My To Do - Replacing what Microsoft is Killing</title>
       <link>https://www.raymondcamden.com/2026/11/24/my-to-do-replacing-what-microsoft-is-killing</link>
       <guid>https://www.raymondcamden.com/2026/11/24/my-to-do-replacing-what-microsoft-is-killing</guid>
-      <pubDate>Thu, 10 Dec 2026 05:34:54 GMT</pubDate>
+      <pubDate>Fri, 11 Dec 2026 07:34:10 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Earlier this week I &lt;a href=&quot;https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya&quot;&gt;shared&lt;/a&gt; the bad news that Microsoft is killing off To Do, one of the best, simplest apps around. I built a simple &lt;a href=&quot;https://todoexport.netlify.app/&quot;&gt;export tool&lt;/a&gt; to let you get your existing To Dos in either JSON or HTML format. At the time, I hinted at a plan to replace the app, and today I&apos;m happy to share it.&lt;/p&gt;
         &lt;p&gt;&lt;a href=&quot;https://mytodo.raymondcamden.com/&quot;&gt;My To Do&lt;/a&gt; is a web application based &lt;em&gt;heavily&lt;/em&gt; on the UI and functionality of Microsoft&apos;s app. It&apos;s got a few lists built in, but then lets you add your own and create to dos to your heart&apos;s content. Functionality includes:&lt;/p&gt;
@@ -1007,7 +1041,7 @@
       <title>Links For You (11/22/26)</title>
       <link>https://www.raymondcamden.com/2026/11/22/links-for-you-112226</link>
       <guid>https://www.raymondcamden.com/2026/11/22/links-for-you-112226</guid>
-      <pubDate>Thu, 10 Dec 2026 05:34:54 GMT</pubDate>
+      <pubDate>Fri, 11 Dec 2026 07:34:10 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Happy Slaughter of the Turkeys week, or Thanksgiving if you will. I&apos;m usually pretty honest about what&apos;s going on with my life, good or bad, and with that in mind, the past few weeks, and some time before that, have been pretty bad. I&apos;m not going to go into why, but I will say it makes me so incredibly appreciative (and thankful of course), for the people around me. My friends, my family, and most of all my wife help keep sane. Well, relatively so. ;)&lt;/p&gt;
         &lt;p&gt;Here&apos;s some links for what will hopefully be a quiet week. Happy Thanksgiving!&lt;/p&gt;
@@ -1036,7 +1070,7 @@
       <title>Microsoft To Do fan? I&apos;ve got (bad) news for ya...</title>
       <link>https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya</link>
       <guid>https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya</guid>
-      <pubDate>Thu, 10 Dec 2026 05:34:54 GMT</pubDate>
+      <pubDate>Fri, 11 Dec 2026 07:34:10 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Yesterday it was announced that Microsoft was killing off one of it&apos;s best apps, To Do: &lt;a href=&quot;https://www.theverge.com/tech/1037558/microsoft-to-do-shutdown-planner&quot;&gt;&amp;quot;Microsoft is killing its great tasks app in favor of its worse tasks app&amp;quot;&lt;/a&gt;. This is a &lt;em&gt;real&lt;/em&gt; bummer as the app is easily one of the best I&apos;ve seen. Simple, clean, only does what it needs to do, and even as someone who is pro-AI, its one of the few apps that have resisted the urge to add AI just to add AI.&lt;/p&gt;
         &lt;p&gt;Obviously To Do apps are everywhere, and nearly every demo out there uses the same idea, but this one really clicked with me. I used it as a dumping ground for blog ideas, to help me remember things to do before I travel, and more. Honestly, it was less a task list really and more a way to remember things that didn&apos;t feel like they should be &apos;notes&apos;.&lt;/p&gt;
@@ -1052,7 +1086,7 @@
       <title>A Quick Demo of Gemini&apos;s Decisions API</title>
       <link>https://www.raymondcamden.com/2026/11/14/a-quick-demo-of-geminis-decisions-api</link>
       <guid>https://www.raymondcamden.com/2026/11/14/a-quick-demo-of-geminis-decisions-api</guid>
-      <pubDate>Thu, 10 Dec 2026 05:34:54 GMT</pubDate>
+      <pubDate>Fri, 11 Dec 2026 07:34:10 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Yesterday, Google formally released their new &lt;a href=&quot;https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/&quot;&gt;Decisions API&lt;/a&gt;, and it&apos;s a pretty important new addition to Gemini in general, so I thought I&apos;d share a quick introduction and demo to give you an idea of how it can be used. Of course, the first thing I need to do is explain what it is and why you should care.&lt;/p&gt;
         &lt;h2 id=&quot;decisions-api%3F&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#decisions-api%3F&quot;&gt;Decisions API?&lt;/a&gt;&lt;/h2&gt;
@@ -1295,7 +1329,7 @@
       <title>Porting My Bots to Netlify</title>
       <link>https://www.raymondcamden.com/2026/11/13/porting-my-bots-to-netlify</link>
       <guid>https://www.raymondcamden.com/2026/11/13/porting-my-bots-to-netlify</guid>
-      <pubDate>Thu, 10 Dec 2026 05:34:54 GMT</pubDate>
+      <pubDate>Fri, 11 Dec 2026 07:34:10 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;I&apos;ve got a number of &lt;a href=&quot;/bots&quot;&gt;bots&lt;/a&gt; I&apos;ve built for both fun and learning (well mostly fun), most of which were running on &lt;a href=&quot;https://pipedream.com&quot;&gt;Pipedream&lt;/a&gt;. Sadly, Pipedream is shutting down. I&apos;d naturally consider &lt;a href=&quot;https://val.town&quot;&gt;Val Town&lt;/a&gt; instead... but it&apos;s shutting down too. Yeah, wonderful times in tech these days, eh?&lt;/p&gt;
         &lt;p&gt;I was a bit unsure of what to do with them. Cloudflare has excellent serverless support and I knew I could move them there, but instead I decided to wrap them into my site here itself. I was hesitant to do so at first - these bots really aren&apos;t part of my blog - but given that they&apos;re tiny (just one file, ignoring any dependencies), I figured I&apos;d bring em home and run them here.&lt;/p&gt;
@@ -1535,84 +1569,6 @@
         &lt;img src=&quot;https://static.raymondcamden.com/images/2026/11/ntl.jpg&quot; loading=&quot;lazy&quot; alt=&quot;Netlify errors&quot; class=&quot;imgborder imgcenter&quot;&gt;
         &lt;/p&gt;
         &lt;p&gt;That&apos;s super clear, so I added it to my npm scripts: &lt;code&gt;npm run checkproderrors&lt;/code&gt;&lt;/p&gt;
-      </content:encoded>
-    </item>
-    <item>
-      <title>Migrating My Notes App to Supabase</title>
-      <link>https://www.raymondcamden.com/2026/11/10/migrating-my-notes-app-to-supabase</link>
-      <guid>https://www.raymondcamden.com/2026/11/10/migrating-my-notes-app-to-supabase</guid>
-      <pubDate>Thu, 10 Dec 2026 05:34:54 GMT</pubDate>
-      <content:encoded>
-        &lt;p&gt;Every now and then I put a service, API, framework, etc on my list of things to look at, and when I eventually get around to it, I wish I had made the time sooner. That&apos;s absolutely the case today. About two weeks ago I blogged about how I used &lt;a href=&quot;https://tinyjs.app/index.html&quot;&gt;TinyJS&lt;/a&gt; to build a desktop note application. This worked great and made use of a local SQLite database on the machine for storage. I was curious about how I&apos;d migrate this to a &amp;quot;real&amp;quot; network based storage system that could be used in multiple places and tied to a particular account. I asked my AI agent (in this case, Claude, which I tend to use for all of my ad hoc questions about stuff) if &lt;a href=&quot;https://supabase.com&quot;&gt;Supabase&lt;/a&gt; would be an appropriate solution for this, and the response I got impressed the heck out of me.&lt;/p&gt;
-        &lt;p&gt;I knew Supabase was an online database system, and honestly, that&apos;s about all I knew. What I found out was it included a heck of a lot more. As just a high level overview, you get:&lt;/p&gt;
-        &lt;ul&gt;
-        &lt;li&gt;A built-in REST API for your database. Like as soon as you&apos;ve got a table, you can start using it remotely.&lt;/li&gt;
-        &lt;li&gt;Edge functions - which means you don&apos;t need to use another serverless system to set up webhooks or other features.&lt;/li&gt;
-        &lt;li&gt;An S3-compatible storage system for your binary files. Again - this just means you don&apos;t need to go elsewhere.&lt;/li&gt;
-        &lt;li&gt;Incredibly robust auth including support for SSO and row-based security.&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;p&gt;There&apos;s more, but that last bullet was the important part. I knew that migrating my app to enable users and such would require connecting notebooks and notes to one user, ensuring they can&apos;t mess with other people&apos;s data and so forth, and discovering that&apos;s &amp;quot;just a feature&amp;quot; of Supabase was freaking awesome.&lt;/p&gt;
-        &lt;p&gt;While it&apos;s possible to do SSO with TinyJS (see &lt;a href=&quot;https://www.raymondcamden.com/2026/10/12/adding-google-auth-to-tinyjs&quot;&gt;my post&lt;/a&gt; on that topic), I decided for this iteration I&apos;d set up a hosted web app. You &lt;em&gt;can&lt;/em&gt; actually use TinyJS to wrap a web site and I may look into that later, but for now, this version lives on the web.&lt;/p&gt;
-        &lt;h2 id=&quot;the-migration&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#the-migration&quot;&gt;The Migration&lt;/a&gt;&lt;/h2&gt;
-        &lt;p&gt;For the migration itself, I pointed my agent at the existing TinyJS app and asked it to create a web version that made use of Google Auth and Supabase. Supabase has MCP support so I enabled that. The agent defined my initial table schema based on what I had used with SQLite. You can see the complete file &lt;a href=&quot;https://github.com/cfjedimaster/uninotesweb/blob/main/supabase/schema.sql&quot;&gt;here&lt;/a&gt; in the repo, but let me call out some interesting bits.&lt;/p&gt;
-        &lt;p&gt;First off, here&apos;s the table creation for notebooks, which is the top level storage for your notes.&lt;/p&gt;
-        &lt;pre&gt;&lt;code&gt;create table if not exists public.notebooks (
-        id uuid primary key default gen_random_uuid(),
-        user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
-        name text not null check (char_length(btrim(name)) &amp;gt; 0),
-        created_at timestamptz not null default now()
-        );
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;All of this makes sense to me even with seeing some of this for the first time. There&apos;s a bit more for this table like indexes, but here&apos;s part of the security aspect:&lt;/p&gt;
-        &lt;pre&gt;&lt;code&gt;revoke all on public.notebooks from anon;
-        grant select, insert, update, delete on public.notebooks to authenticated;
-        
-        alter table public.notebooks enable row level security;
-        
-        create policy &amp;quot;Users can view their own notebooks&amp;quot;
-        on public.notebooks
-        for select
-        to authenticated
-        using ((select auth.uid()) = user_id);
-        
-        create policy &amp;quot;Users can create their own notebooks&amp;quot;
-        on public.notebooks
-        for insert
-        to authenticated
-        with check ((select auth.uid()) = user_id);
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;There&apos;s a bit more, but you get the idea. All of this ties into their &lt;a href=&quot;https://supabase.com/docs/guides/auth&quot;&gt;auth&lt;/a&gt; support in general, and their &lt;a href=&quot;https://supabase.com/docs/guides/auth#social-sign-in&quot;&gt;social sign in&lt;/a&gt; support in particular. I only worried about &lt;a href=&quot;https://supabase.com/docs/guides/auth/social-sign-in/auth-google&quot;&gt;Google auth&lt;/a&gt; support, but they&apos;ve got a whole set of different SSO options. (Facebook and GitHub in particular will probably be useful.) You actually configure your application&apos;s oauth callback to go to Supabase and they handle the token exchange and such there, which then leads back to your application&apos;s code being able to CRUD data belonging to the current user.&lt;/p&gt;
-        &lt;p&gt;Ok, to be honest, I simplified the &lt;em&gt;hell&lt;/em&gt; out of the above, but what matters to me the most is that this is all baked in and my agent was literally able to set this all up in less than an hour. Now to be fair, my agent was going from a completely built and designed app using the web platform to an actual web page, so a lot was done already, but I was really impressed by how quick this came together.&lt;/p&gt;
-        &lt;p&gt;On the front end, it makes use of Supabase&apos;s JavaScript client to simplify things as well. So for example, here&apos;s the call to get notebooks:&lt;/p&gt;
-        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;export async function getNotebooks() {
-        const client = requireClient()
-        const { data, error } = await client
-        .from(&apos;notebooks&apos;)
-        .select(&apos;id, name, created_at, notes(count)&apos;)
-        .order(&apos;created_at&apos;, { ascending: true })
-        
-        if (error) throw error
-        
-        return (data ?? []).map(row =&amp;gt; ({
-        id: row.id,
-        name: row.name,
-        noteCount: Number(row.notes?.[0]?.count ?? 0)
-        }))
-        }
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;I mentioned up top that there&apos;s a REST API automatically for your data. When I was playing around I created a simple note table (no users, just an id, title, and body), and you can see this for yourself here:&lt;/p&gt;
-        &lt;pre&gt;&lt;code&gt;https://hqfgcffibrtfarzmpbhk.supabase.co/rest/v1/notes0?select=title,body,created_at&amp;amp;order=created_at.asc&amp;amp;limit=10
-        &lt;/code&gt;&lt;/pre&gt;
-        &lt;p&gt;In that URL you see a few things in play:&lt;/p&gt;
-        &lt;ul&gt;
-        &lt;li&gt;You can filter down the result to certain columns using &lt;code&gt;select&lt;/code&gt;.&lt;/li&gt;
-        &lt;li&gt;You can sort.&lt;/li&gt;
-        &lt;li&gt;You can paginate.&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;p&gt;I tied this to an API key that is connected to a policy with read only permissions. You pass that as an &lt;code&gt;apikey&lt;/code&gt; header. Another cool thing related to pagination, if you pass a header named &lt;code&gt;Prefer&lt;/code&gt; with the value &lt;code&gt;count=exact&lt;/code&gt;, you get a header response giving you the size of your result set. I don&apos;t show filtering above, but you can absolutely filter based on text matches, so given that support plus the ability to ask for a size of the result, you could do proper paging as well. Again, all baked in!&lt;/p&gt;
-        &lt;p&gt;The rest of the migration involved setting up a new OAuth client on the Google side (which I did by hand, uphill in the snow, both ways) and creating a site on Netlify (their MCP server made that easy). And you can see the final result here: &lt;a href=&quot;https://uninotes-web.netlify.app/&quot;&gt;https://uninotes-web.netlify.app/&lt;/a&gt;. Oh, I also did a basic marketing page cuz why not. The full source code is here: &lt;a href=&quot;https://github.com/cfjedimaster/uninotesweb/&quot;&gt;https://github.com/cfjedimaster/uninotesweb/&lt;/a&gt;&lt;/p&gt;
-        &lt;p&gt;The last bit I&apos;m going to add is search. Since Supabase supports &lt;a href=&quot;https://supabase.com/docs/guides/database/full-text-search&quot;&gt;full text search&lt;/a&gt;, it should be relatively easy, and is one of my biggest gripes with OneNote. Another thing that kinda bugs me is that the app behaves like others where if you are logged in, you can&apos;t view the marketing page anymore. I may be the only one bothered by this, and a &lt;em&gt;lot&lt;/em&gt; of places do this, but there&apos;s definitely times when I want to look at the marketing stuff even after I&apos;ve logged in.&lt;/p&gt;
-        &lt;p&gt;Anyway, let me know what you think!&lt;/p&gt;
       </content:encoded>
     </item>
   </channel>
