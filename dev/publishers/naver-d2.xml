@@ -4,12 +4,385 @@
     <title>dev RSS - 네이버 D2</title>
     <link>https://d2.naver.com</link>
     <description>네이버 D2 RSS 피드</description>
-    <lastBuildDate>Tue, 15 Dec 2026 12:19:58 GMT</lastBuildDate>
+    <lastBuildDate>Wed, 16 Dec 2026 07:52:08 GMT</lastBuildDate>
+    <item>
+      <title>선제 대응 3년 차 - 네이버가 양자내성암호로 전환해 온 과정</title>
+      <link>https://d2.naver.com/helloworld/8385956</link>
+      <guid>https://d2.naver.com/helloworld/8385956</guid>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
+      <content:encoded>
+        &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;2026년 12월 초 미국 정부와 빅테크가 지금의 공개키 암호를 대체할 양자내성암호(Post-Quantum Cryptography, PQC)로의 전환을 서두르자는 발표를 잇달아 냈습니다. AI 기업들은 인터넷에서 사용되는 일부 암호의 수학적 약점을 발견해 미국 정부에 알렸다고 밝히기도 했습니다. 약점의 정체는 아직 밝혀지지 않았지만 결론은 같습니다. 양자내성암호로의 전환을 서둘러야 한다는 것입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;네이버는 이 발표들보다 열 달 넘게 앞선 2026년 1월부터 주요 서비스의 HTTPS 연결에 양자내성암호 키 교환을 적용해 운영하고 있습니다. 브라우저나 앱이 X25519MLKEM768을 제안하면 이 방식을 우선 선택합니다. X25519MLKEM768은 기존 타원곡선 키 교환(X25519)에 NIST(미국 국립표준기술연구소) 표준 ML-KEM을 더한 하이브리드 방식입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이렇게 빠르게 전환할 수 있었던 것은 네이버 서비스의 HTTPS 연결을 nFront라는 공통 플랫폼 한 곳에서 처리해 온 덕분입니다. nFront의 키 교환 방식만 바꾸면 메일, 블로그, 카페, 쇼핑, 뉴스 같은 서비스의 코드를 수정하지 않고도 한 번에 양자내성암호가 적용됩니다. PoC부터 운영 적용까지도 장애나 사용자 영향 없이 빠르게 마쳤습니다. 2026년 11월 기준 네이버로 들어오는 TLS 1.3 요청의 63~68%가 양자내성암호 키 교환을 사용하고 있으며 서버의 신규 연결 지연 증가는 1ms 미만입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;양자내성암호 적용을 검토하는 분들께 참고가 되도록 전환이 왜 필요하고 왜 더 서둘러야 하는지, 네이버가 nFront에 양자내성암호를 어떻게 적용했고 다음으로 무엇을 준비하고 있는지를 정리했습니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot; id=&quot;양자내성암호를-적용해야-하는-이유&quot;&gt;양자내성암호를 적용해야 하는 이유&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HTTPS에서 공개키 암호가 맡는 역할, 양자컴퓨터가 이를 무너뜨리는 원리, 아직 해독이 불가능한 지금 대응해야 하는 이유를 살펴봅니다. 이어서 2026년 들어 AI 연구를 둘러싼 발표와 각국의 기한 조정으로 전환 시점이 앞당겨지고 있는 상황을 정리합니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot; id=&quot;https를-지키는-공개키-암호--키-교환과-인증&quot;&gt;HTTPS를 지키는 공개키 암호 — 키 교환과 인증&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;양자컴퓨터에 취약한 기존 공개키 암호는 TLS, SSH, VPN, 코드 서명 등 여러 곳에 사용됩니다. 그중 현재 업계에서 영향이 가장 클 것으로 보고 대응도 가장 적극적으로 이루어지는 분야는 HTTPS의 암호화를 맡는 TLS입니다. 웹과 모바일 앱의 통신 대부분이 HTTPS를 사용하기 때문입니다. 양자컴퓨터의 위협을 이해하려면 TLS의 어느 부분이 취약해지는지부터 구분해야 합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HTTPS 연결을 시작할 때 클라이언트와 서버는 누구나 통신 내용을 관찰할 수 있는 인터넷 위에서 두 가지 작업을 수행합니다.&lt;/p&gt;
+        &lt;ol dir=&quot;auto&quot;&gt;
+        &lt;li&gt;&lt;strong&gt;키 교환&lt;/strong&gt;: 이번 연결에서 사용할 암호 키(세션 키)를 합의합니다. 통신 내용을 모두 관찰한 공격자도 이 키는 알아낼 수 없어야 합니다. 이후의 데이터는 이 키를 사용하는 대칭키 암호로 암호화합니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;인증&lt;/strong&gt;: 접속한 서버가 실제로 해당 도메인(예: naver.com)의 서버인지 확인합니다. 서버는 인증기관(CA)이 서명한 인증서를 제시하고 클라이언트는 그 서명을 검증합니다.&lt;/li&gt;
+        &lt;/ol&gt;
+        &lt;p dir=&quot;auto&quot;&gt;현재 키 교환에는 X25519 같은 ECC(타원곡선 암호)가, 인증에는 RSA나 ECC 전자서명이 주로 사용됩니다. 모두 공개키 암호이며 큰 수의 소인수분해나 타원곡선 이산로그 문제를 기존 컴퓨터로는 현실적인 시간 안에 풀 수 없다는 가정에 기반을 둡니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot; id=&quot;양자컴퓨터가-바꾸는-것--쇼어-알고리즘과-q-day&quot;&gt;양자컴퓨터가 바꾸는 것 — 쇼어 알고리즘과 Q-day&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;1994년 피터 쇼어(Peter Shor)는 양자컴퓨터로 소인수분해와 이산로그 문제를 다항 시간에 푸는 쇼어 알고리즘(Shor&apos;s algorithm)을 발표했습니다. 쇼어 알고리즘은 두 문제를 주기 찾기 문제로 바꾼 뒤, 양자컴퓨터에서 그 주기를 효율적으로 찾아냅니다. 충분한 규모의 양자컴퓨터가 등장하면 RSA와 ECC는 더 이상 안전하지 않습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;그런데도 기존 암호가 아직 해독되지 않은 것은 지금의 양자컴퓨터가 그만큼 크지 않기 때문입니다. 양자컴퓨터의 기본 단위인 큐비트는 오류율이 높아 다수의 물리 큐비트로 오류를 정정한 논리 큐비트 하나를 구성해야 합니다. 이 때문에 암호 해독에는 현재보다 훨씬 큰 규모의 양자컴퓨터가 필요합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;다만 필요한 규모의 추정치는 빠르게 줄고 있습니다. 2048비트 RSA를 해독하는 데 필요한 물리 큐비트는 &lt;a href=&quot;https://arxiv.org/abs/1905.09749&quot; rel=&quot;nofollow&quot;&gt;2019년 추정&lt;/a&gt; 약 2,000만 개(8시간)에서 &lt;a href=&quot;https://arxiv.org/abs/2505.15917&quot; rel=&quot;nofollow&quot;&gt;2025년 추정&lt;/a&gt; 100만 개 미만(일주일 미만)으로 줄었습니다. 실행 시간은 늘었지만 필요한 큐비트는 6년 만에 20분의 1 이하로 줄었습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;기존 공개키 암호를 해독할 수 있는 규모의 양자컴퓨터를 &apos;CRQC(cryptographically relevant quantum computer)&apos;라고 하며, CRQC가 등장하는 시점을 흔히 &apos;Q-day&apos;라고 부릅니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot; id=&quot;hndl--지금-수집하고-나중에-해독하는-공격&quot;&gt;HNDL — 지금 수집하고 나중에 해독하는 공격&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;Q-day가 아직 오지 않았는데도 지금 대응해야 하는 이유는 HNDL(Harvest Now, Decrypt Later) 공격입니다. 이름 그대로 공격자가 지금 트래픽을 수집해 두었다가 나중에 해독하는 공격이며 세 단계로 진행됩니다.&lt;/p&gt;
+        &lt;ol dir=&quot;auto&quot;&gt;
+        &lt;li&gt;&lt;strong&gt;수집&lt;/strong&gt;: 공격자가 인터넷 구간에서 암호화된 트래픽을 그대로 복사해 저장합니다. 당장은 복호화할 수 없어도 저장 비용이 낮아 장기간 보관하는 데 부담이 거의 없습니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;키 복구&lt;/strong&gt;: Q-day 이후 저장해 둔 키 교환 메시지의 공개키에서 쇼어 알고리즘으로 개인키를 계산해 해당 연결의 세션 키를 복구합니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;해독&lt;/strong&gt;: 복구한 세션 키로 함께 저장해 둔 본문을 복호화합니다. 로그인 정보, 결제 기록, 개인 메시지가 수년 뒤에 노출될 수 있습니다.&lt;/li&gt;
+        &lt;/ol&gt;
+        &lt;p dir=&quot;auto&quot;&gt;반대로 키 교환에 양자내성암호인 ML-KEM을 적용하면 공격자가 Q-day 이후에 양자컴퓨터를 확보해도 현재 알려진 방법으로는 저장해 둔 트래픽을 복호화할 수 없습니다. 다만 보호되는 것은 키 교환 방식을 전환한 뒤에 맺은 연결부터입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig1-hndl.png&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig1-hndl.png&quot; alt=&quot;Q-day 이후 기존 암호만 사용한 연결은 해독되고 양자내성암호를 사용한 연결은 보호되는 HNDL 공격 흐름&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;HNDL 공격 흐름&lt;/span&gt;&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot; id=&quot;새로-더해진-이유--ai-연구와-잇따른-전환-권고&quot;&gt;새로 더해진 이유 — AI 연구와 잇따른 전환 권고&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;2026년 11월 말부터 암호 분야에서는 기존 공개키 암호의 안전성을 둘러싼 논쟁이 이어지고 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;AI 기업이 RSA 암호를 해독했다는 확인되지 않은 소문이 퍼졌고 AI가 오랜 수학 난제를 해결했다는 소식이 겹치면서 우려가 커졌습니다. 소문과 달리 Anthropic이 논문에서 공개한 것은 Module-LWE 같은 격자 문제(lattice problem)를 푸는 양자 알고리즘에 관한 이론 연구였습니다. ML-KEM이 바로 Module-LWE에 기반을 둔 양자내성암호 표준입니다. 하지만 Anthropic은 이 양자 알고리즘이 현재 사용되는 파라미터에서는 실용적이지 않다고 직접 밝혔고 기존 공격보다 오히려 느리다는 &lt;a href=&quot;https://blog.cloudflare.com/pq-is-still-safe/&quot; rel=&quot;nofollow&quot;&gt;분석&lt;/a&gt;도 곧 뒤따랐습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;그런데 같은 주에 미국 정부와 빅테크가 전환을 서두르자는 발표를 잇달아 냈습니다. NSA(미국 국가안보국)는 12월 2일 국가안보 시스템의 양자내성암호 전환을 즉시 앞당기라고 &lt;a href=&quot;https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/&quot; rel=&quot;nofollow&quot;&gt;권고&lt;/a&gt;했습니다. AI 기업들이 알려 온 발견이 양자컴퓨터와 더불어 민감한 정보를 지키는 암호 체계에 중대한 위협이 되며, 공격자들이 암호화된 정보를 이미 수집하고 있다는 것입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이날 미국 정부는 ONCD(미국 국가사이버국장실), NSA, CISA(미국 사이버보안인프라보안국)가 함께 낸 &lt;a href=&quot;https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities&quot; rel=&quot;nofollow&quot;&gt;공동 성명&lt;/a&gt;에서 AI를 초지능(super intelligence, SI)이라고 불렀습니다. 최신 AI 모델이 수학의 미해결 난제 일부를 해결하는 능력을 보였고 이 능력이 암호 체계에 실질적인 영향을 미친다는 것입니다. Amazon, Anthropic, Apple, Cloudflare, Google, Meta, Microsoft, OpenAI, Oracle 등 빅테크 9곳도 미국 정부의 전환 지침을 지지하는 &lt;a href=&quot;https://openai.com/index/joint-statement-post-quantum-cryptography/&quot; rel=&quot;nofollow&quot;&gt;공동 성명&lt;/a&gt;을 냈습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;12월 5일에는 OpenAI와 Anthropic이 &lt;a href=&quot;https://openai.com/index/joint-statement-recent-advances-cryptography/&quot; rel=&quot;nofollow&quot;&gt;별도의 공동 성명&lt;/a&gt;을 냈습니다. 두 회사는 출시하지 않은 모델의 능력을 시험하던 중 인터넷에서 사용되는 일부 암호의 수학적 구조에 내재한 약점을 각각 발견해 미국 정부에 알렸다고 밝혔고, 자사 시스템의 전환 시점도 2027년 상반기로 앞당겼습니다. 구체적인 방법과 발견 시점은 공개하지 않겠다고 했습니다. 그래서 어떤 암호가 어느 정도 취약해졌는지는 알 수 없습니다. NSA 권고문의 표현을 근거로 P-256과 Curve25519(X25519) 같은 256비트 타원곡선이 취약해졌을 것으로 추정하는 &lt;a href=&quot;https://words.filippo.io/nsa-advisory/&quot; rel=&quot;nofollow&quot;&gt;암호학자&lt;/a&gt;도 있지만 공개된 근거로 확인된 바는 없습니다. 다만 두 회사는 이번 약점이 수학 원리가 다른 NIST의 양자내성암호 표준(ML-KEM, ML-DSA 등)에는 해당하지 않으며 앞서 말한 격자 문제 연구와도 무관하다고 밝혔습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;NSA에서 사이버보안 부문을 이끌었던 롭 조이스(Rob Joyce)는 &quot;RSA가 해독된 것은 아니다&quot;라며 이번 경고를 &quot;전략적인 소집령이지 전술적인 비상사태가 아니다&quot;라고 규정했습니다. 미국 정부도 12월 2일 공동 성명에서 당장 광범위한 위협은 아니라고 평가하면서도 디지털 인프라의 조속한 전환을 촉구했습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;결국 AI라는 위협이 새로 더해졌을 뿐 양자내성암호로 전환해야 한다는 방향은 그대로입니다. 달라진 것은 전환 시점이 앞당겨졌다는 점입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;2026년 12월 초까지 나온 양자내성암호 관련 성명과 발표를 정리하면 다음과 같습니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;일시&lt;/th&gt;
+        &lt;th&gt;발표 주체&lt;/th&gt;
+        &lt;th&gt;상세 내용&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;11월 30일&lt;/td&gt;
+        &lt;td&gt;Anthropic&lt;/td&gt;
+        &lt;td&gt;격자 문제에 관한 &lt;a href=&quot;https://github.com/anthropics/formal-math/tree/main/lattices&quot; rel=&quot;nofollow&quot;&gt;논문 4편&lt;/a&gt; 공개. 첫 논문이 Module-LWE 같은 격자 문제를 푸는 양자 알고리즘을 제시&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;12월 2일&lt;/td&gt;
+        &lt;td&gt;NSA&lt;/td&gt;
+        &lt;td&gt;국가안보 시스템의 소유자, 운영자, 공급업체에 양자내성암호 전환을 즉시 앞당기라고 &lt;a href=&quot;https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/&quot; rel=&quot;nofollow&quot;&gt;권고&lt;/a&gt;&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;12월 2일&lt;/td&gt;
+        &lt;td&gt;ONCD, NSA, CISA&lt;/td&gt;
+        &lt;td&gt;&lt;a href=&quot;https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities&quot; rel=&quot;nofollow&quot;&gt;공동 성명&lt;/a&gt;: AI 기업들이 일부 암호의 안전성에 영향을 주는 발견을 알려 왔으며 당장의 광범위한 위협은 아니지만 디지털 인프라의 조속한 전환이 필요함&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;12월 2일&lt;/td&gt;
+        &lt;td&gt;NCSC(영국 국가사이버보안센터)&lt;/td&gt;
+        &lt;td&gt;&lt;a href=&quot;https://www.ncsc.gov.uk/news/ncsc-advises-urgent-action-on-migration-to-post-quantum-cryptography&quot; rel=&quot;nofollow&quot;&gt;성명&lt;/a&gt;: NSA 권고에 맞춰 기존 전환 일정을 재확인. 즉시 취할 수 있는 조치로 TLS의 양자내성암호 적용과 클라우드 사업자의 양자내성암호 계획 확인을 제시&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;12월 2일&lt;/td&gt;
+        &lt;td&gt;Amazon, Anthropic, Apple, Cloudflare, Google, Meta, Microsoft, OpenAI, Oracle&lt;/td&gt;
+        &lt;td&gt;&lt;a href=&quot;https://openai.com/index/joint-statement-post-quantum-cryptography/&quot; rel=&quot;nofollow&quot;&gt;공동 성명&lt;/a&gt;: NIST의 양자내성암호 표준으로 최대한 신속히 전환하라는 미국 정부 지침을 강력히 지지&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;12월 3일&lt;/td&gt;
+        &lt;td&gt;Cloudflare&lt;/td&gt;
+        &lt;td&gt;전사 양자내성암호 전환 목표를 2029년에서 2027년으로 앞당긴다고 &lt;a href=&quot;https://blog.cloudflare.com/project-quantum-leap/&quot; rel=&quot;nofollow&quot;&gt;발표&lt;/a&gt;&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;12월 3일&lt;/td&gt;
+        &lt;td&gt;Google&lt;/td&gt;
+        &lt;td&gt;2027년 3월 15일부터 Chrome Root Store에 등록된 루트 인증서로 이어지는 인증서 체인에서 ECDSA P-256을 사용하는 인증기관의 키를 신뢰하지 않을 계획이라고 &lt;a href=&quot;https://blog.google/security/keeping-https-connections-safe-in-chrome/&quot; rel=&quot;nofollow&quot;&gt;발표&lt;/a&gt;. 로컬에서 신뢰하도록 설정한 사설 PKI(공개키 기반 구조)는 적용 대상에서 제외&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;12월 3일&lt;/td&gt;
+        &lt;td&gt;NIST&lt;/td&gt;
+        &lt;td&gt;&lt;a href=&quot;https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security&quot; rel=&quot;nofollow&quot;&gt;성명&lt;/a&gt;: Anthropic 연구를 검토한 뒤에도 양자내성암호 표준의 안전성을 신뢰하며 양자 취약 암호의 사용 중단 일정을 더 앞당긴 개정안을 곧 발표하겠다고 밝힘&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;12월 5일&lt;/td&gt;
+        &lt;td&gt;OpenAI, Anthropic&lt;/td&gt;
+        &lt;td&gt;&lt;a href=&quot;https://openai.com/index/joint-statement-recent-advances-cryptography/&quot; rel=&quot;nofollow&quot;&gt;공동 성명&lt;/a&gt;: 출시 전 모델을 시험하던 중 인터넷에서 사용되는 일부 암호의 수학적 약점을 각각 발견해 미국 정부에 알림. 이 약점이 NIST의 양자내성암호 표준에는 해당하지 않는다고 밝히며 자사 시스템의 전환을 2027년 상반기로 앞당김&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;h3 dir=&quot;auto&quot; id=&quot;계속-앞당겨지는-국내외-전환-기한&quot;&gt;계속 앞당겨지는 국내외 전환 기한&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;NIST가 2024년 8월 ML-KEM, ML-DSA, SLH-DSA를 표준으로 확정한 뒤 이를 적용하기 위한 지침과 기한이 순차적으로 마련되고 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;미국 정부는 2026년 6월 &lt;a href=&quot;https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks&quot; rel=&quot;nofollow&quot;&gt;행정명령 14412&lt;/a&gt;로 연방 기관 중요 시스템의 키 교환은 2030년 말까지, 전자서명은 2031년 말까지 전환하도록 정했습니다. 이행 지침인 예산관리국(OMB)의 &lt;a href=&quot;https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf&quot; rel=&quot;nofollow&quot;&gt;M-26-15&lt;/a&gt;는 각 기관이 120일 안에 전환 계획을 제출하고 2030년 말까지 양자 위험을 최대한 완화하도록 했습니다. NIST는 2026년 10월 &lt;a href=&quot;https://csrc.nist.gov/pubs/ir/8547/final&quot; rel=&quot;nofollow&quot;&gt;IR 8547&lt;/a&gt; 최종본에서 RSA와 ECC 같은 양자 취약 공개키 암호를 2030년 이후 비권장(deprecated), 2035년 이후 사용 금지로 정했습니다. 미국 정부는 12월 공동 성명에서 AI의 발전에 맞춰 전환을 가속하고 있다고 밝혔고, NIST도 12월 3일 사용 중단 일정을 더 앞당긴 개정안을 곧 내놓겠다고 예고했습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;NCSC는 12월 2일 &lt;a href=&quot;https://www.ncsc.gov.uk/news/ncsc-advises-urgent-action-on-migration-to-post-quantum-cryptography&quot; rel=&quot;nofollow&quot;&gt;성명&lt;/a&gt;에서 가치가 높은 데이터나 핵심 시스템을 다루는 조직은 가장 우선순위가 높은 조치를 2031년 1월 1일까지 마쳐야 한다는 기존 일정을 재확인했습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;국내에서는 국가정보원(국정원), 국가보안기술연구소, 한국인터넷진흥원이 2025년 12월 &lt;a href=&quot;https://www.ncsc.go.kr/ko/main/PageLink.html?token=MDEyMzQ1Njc4OWFiY2RlZrBvBnCd4cC_Aqu-HrYk1bggl92j52iiEKC6MeRpbdR99hekw1dn45EjcBXqmojIchxt1vDDdDlyqCrkOff-V2MxHnk0cJ9ns0E1uYgPSImO&quot; rel=&quot;nofollow&quot;&gt;암호모듈 구현안내서&lt;/a&gt;를 개정했습니다. 개정판에는 암호모듈 검증제도(KCMVP)에서 기존 검증대상 알고리즘과 양자내성암호를 결합하는 &lt;a href=&quot;https://www.ncsc.go.kr/ko/main/PageLink.html?token=MDEyMzQ1Njc4OWFiY2RlZrBvBnCd4cC_Aqu-HrYk1bggl92j52iiEKC6MeRpbdR99hekw1dn45EjcBXqmojIcoWh8ywoE7BWLz9FwZWvhFDv-HMw9XLXG0k1DtZ5Oknn&quot; rel=&quot;nofollow&quot;&gt;하이브리드 방식의 검증 기준&lt;/a&gt;을 명시했습니다. 국정원은 2026년 9월 &lt;a href=&quot;https://www.ncsc.go.kr/ko/main/PageLink.html?token=MDEyMzQ1Njc4OWFiY2RlZrBvBnCd4cC_Aqu-HrYk1bjY5ceD7POZ8O6txZr6KvMeZJhRV8iq7IvhLELla-3OsbsNHB7kv4F1xQZdO5h8TljYDwsJs4Rw-xrvJJfRBtvp&quot; rel=&quot;nofollow&quot;&gt;KCMVP 검증대상 양자내성암호 후보 7종과 추진 일정&lt;/a&gt;을 발표했습니다. KEM(키 캡슐화 메커니즘)은 2027년 1월에 검증대상을 선정하고 2028년 1월에 검증을 시작할 예정입니다. 2029년 1월부터는 공개키 암호 기능이 있는 모든 암호모듈에 선정된 KEM을 탑재하도록 의무화할 계획입니다. 정부는 관계부처 합동 회의를 거쳐 국가 기밀 보호와 기반시설 운영 등에 쓰이는 &lt;a href=&quot;https://www.nis.go.kr/CM/1_4/view.do?seq=433&quot; rel=&quot;nofollow&quot;&gt;중요 시스템의 암호체계 전환 목표를 2035년에서 2031년으로 앞당겼습니다&lt;/a&gt;. 국정원과 국가보안기술연구소는 2026년 11월 &lt;a href=&quot;https://www.ncsc.go.kr/ko/main/PageLink.html?token=MDEyMzQ1Njc4OWFiY2RlZrBvBnCd4cC_Aqu-HrYk1bjY5ceD7POZ8O6txZr6KvMeZJhRV8iq7IvhLELla-3OsW6ATdq3LPzRzm-3u9Wo0RZJVfuVt9d7MnyCj8C7WjxO&quot; rel=&quot;nofollow&quot;&gt;&quot;암호 안전성 기준&quot;과 &quot;양자내성암호 전환 가이드북&quot; 초안&lt;/a&gt;도 공개했습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;네이버는 앞에서 말한 대로 양자내성암호 키 교환 적용을 일찍 마쳤고, 앞으로 다가올 국내외 규제와 규격 논의에도 계속 참여하며 이를 선도하고 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;최근 1년 동안의 제도 변화와 앞으로의 주요 기한은 아래 그림에 정리했습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig4-timeline.png&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig4-timeline.png&quot; alt=&quot;네이버, 표준과 기업, 미국과 영국 정부, 국내 제도의 2026~2035년 양자내성암호 관련 일정&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;양자내성암호 관련 국내외 일정&lt;/span&gt;&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot; id=&quot;네이버의-대응-과정&quot;&gt;네이버의 대응 과정&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;네이버가 적용한 X25519MLKEM768은 기존 X25519에 양자내성암호 ML-KEM을 더한 하이브리드 방식입니다. 먼저 양자내성암호가 기존 공개키 암호와 무엇이 다른지, ML-KEM은 어떻게 키를 교환하고 왜 X25519와 함께 쓰는지 살펴봅니다. 이어서 서버 측인 nFront에 적용한 과정과 클라이언트 측의 지원 현황을 정리합니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot; id=&quot;기존-공개키-암호와-다른-점--격자-기반-암호&quot;&gt;기존 공개키 암호와 다른 점 — 격자 기반 암호&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이름 때문에 오해하기 쉽지만 양자내성암호는 양자컴퓨터에서 실행하는 암호가 아니라 &apos;양자컴퓨터를 이용한 공격에 내성이 있는 암호&apos;를 말합니다. 기존 서버와 단말에서 그대로 동작하며 양자컴퓨터로도 효율적으로 푸는 방법이 알려지지 않은 수학 문제에 기반을 둡니다. 광자의 양자 상태로 키를 분배하는 양자키분배(QKD)와도 다른 기술입니다. 전용 장비나 광 회선이 필요 없고 소프트웨어 갱신만으로 적용할 수 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;앞에서 본 것처럼 쇼어 알고리즘은 소인수분해와 이산로그 문제에 내재한 주기 구조를 이용합니다. 양자내성암호는 이러한 구조가 알려지지 않은 문제를 사용합니다. NIST가 표준으로 정한 ML-KEM과 ML-DSA는 그중 격자 문제에 기반을 둡니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;격자 문제는 &apos;오차를 섞은 연립방정식&apos;으로 이해할 수 있습니다. 비밀 값이 x = 2, y = 3이라고 가정합니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;식&lt;/th&gt;
+        &lt;th&gt;오차가 없는 경우&lt;/th&gt;
+        &lt;th&gt;작은 오차를 더한 경우&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;식 1&lt;/td&gt;
+        &lt;td&gt;3x + 5y = 21&lt;/td&gt;
+        &lt;td&gt;3x + 5y = 22&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;식 2&lt;/td&gt;
+        &lt;td&gt;4x + y = 11&lt;/td&gt;
+        &lt;td&gt;4x + y = 10&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;오차가 없으면 소거법으로 x와 y를 바로 구할 수 있습니다. 식마다 크기 1 정도의 작은 오차를 더하고 오차는 공개하지 않은 채 결과만 공개하면 같은 방법으로는 정수 해가 나오지 않습니다. 이 경우 각 식에 더해진 오차까지 함께 찾아야 합니다. 미지수가 두 개라면 가능한 오차 값을 몇 번 넣어 보는 것만으로 풀 수 있습니다. 하지만 실제 암호처럼 미지수가 수백 개이고 모든 계산 결과를 정해진 수로 나눈 나머지만 남기면, 현재 알려진 어떤 방법으로도 현실적인 시간 안에 풀 수 없습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이렇게 오차를 섞은 방정식에서 비밀 값을 찾는 문제를 &apos;LWE(Learning with Errors)&apos;라고 부릅니다. LWE는 점이 규칙적으로 늘어선 고차원 격자에서 주어진 점과 가장 가까운 격자점을 찾는 문제로 바꿔 표현할 수 있습니다. 그래서 이런 문제에 기반을 둔 암호를 &apos;격자 기반 암호&apos;라고 합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;ML-KEM의 ML은 Module-Lattice의 줄임말입니다. ML-KEM은 LWE에 대수적 구조를 더해 키 크기와 연산 속도를 개선한 변형인 Module-LWE에 기반을 둡니다. 앞에서 본 Anthropic 논문도 이 문제를 겨냥했지만 논문의 알고리즘은 현재 사용되는 파라미터에서 기존 공격보다 느려 ML-KEM의 안전성에는 영향이 없다고 분석됐습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;격자 기반 암호는 1990년대 중반부터 연구돼 왔습니다. 30년 가까운 연구에서도 실제 사용하는 파라미터 규모의 격자 문제를 현실적인 시간 안에 푸는 알고리즘은 기존 컴퓨터와 양자컴퓨터 어느 쪽에서도 발견되지 않았습니다. 그래도 NIST는 격자라는 한 가지 수학 문제에만 의존하지 않도록 해시 함수 기반 전자서명 SLH-DSA도 함께 표준으로 정했습니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot; id=&quot;ml-kem과-하이브리드-키-교환&quot;&gt;ML-KEM과 하이브리드 키 교환&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;TLS 1.3에서는 클라이언트가 지원하는 키 교환 방식을 제안하고 서버가 그중 하나를 골라 연결합니다. 현재 널리 사용되는 방식은 X25519입니다. X25519는 ECC의 하나로, Curve25519라는 곡선에서 타원곡선 Diffie-Hellman(ECDH) 키 교환을 수행합니다. 양쪽이 각자 개인키를 생성하고 그에 대응하는 공개키만 교환한 뒤 동일한 공유 비밀을 계산합니다. 공개키가 32바이트로 작고 연산이 빠르지만, 안전성이 타원곡선 이산로그 문제에 기반을 두므로 Q-day 이후에는 쇼어 알고리즘으로 해독될 수 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;ML-KEM은 KEM이라는 다른 방식을 사용합니다. 공개키를 서로 교환하는 대신, 한쪽이 만든 비밀 값을 상대의 공개키로 감싸 보내는 방식입니다. 자물쇠와 상자에 비유하면 동작은 다음과 같습니다. 괄호 안의 크기는 TLS 1.3에서 기본으로 쓰는 ML-KEM-768 기준입니다.&lt;/p&gt;
+        &lt;ol dir=&quot;auto&quot;&gt;
+        &lt;li&gt;&lt;strong&gt;키 생성&lt;/strong&gt;: 클라이언트가 연결마다 새 키 쌍을 생성합니다. 공개키는 누구나 잠글 수 있는 열린 자물쇠에, 개인키는 그 자물쇠를 여는 열쇠에 해당합니다. 클라이언트는 열린 자물쇠(1,184바이트)를 서버에 전송합니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;캡슐화(encapsulation)&lt;/strong&gt;: 서버는 난수를 하나 생성해 상자에 넣고 받은 자물쇠로 잠가 돌려보냅니다. 이 잠긴 상자가 암호문(1,088바이트)입니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;역캡슐화(decapsulation)&lt;/strong&gt;: 클라이언트는 열쇠로 상자를 열어 같은 값을 얻습니다. 양쪽은 이 값에서 동일한 32바이트 공유 비밀을 유도해 세션 키 생성에 사용합니다.&lt;/li&gt;
+        &lt;/ol&gt;
+        &lt;p dir=&quot;auto&quot;&gt;TLS 1.3에서는 ClientHello와 ServerHello의 &lt;code class=&quot;notranslate&quot;&gt;key_share&lt;/code&gt; 확장에 각각 열린 자물쇠와 잠긴 상자를 담습니다. 첫 ClientHello에 서버가 선택한 키 교환 방식의 값이 있으면 추가 왕복이 필요 없습니다. 클라이언트가 해당 방식을 지원한다고 알렸지만 키 교환 값을 보내지 않은 경우에는 서버가 HelloRetryRequest로 그 값을 요청하므로 왕복이 한 번 늘어납니다. 또한 ML-KEM 키 쌍은 클라이언트가 연결마다 새로 생성하고 폐기하는 임시(ephemeral) 키이고 서버 인증서의 키는 서명에만 사용됩니다. 따라서 서버 인증서의 개인키가 이후에 유출되더라도 과거 연결을 복호화할 수 없는 성질(forward secrecy)도 유지됩니다. TLS 1.3에서 기본으로 쓰는 ML-KEM-768은 NIST가 정한 보안강도 3, 즉 AES-192에 준하는 수준에 해당합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;네이버가 사용하는 X25519MLKEM768은 ML-KEM-768과 X25519를 하나의 키 교환 메시지에 함께 담아 사용하는 하이브리드 방식입니다. 양쪽은 ML-KEM과 X25519에서 각각 얻은 비밀을 이어 붙인 값에서 세션 키를 유도합니다. 따라서 둘 중 하나만 해독해서는 세션 키를 계산할 수 없습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig2-key-exchange.png&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig2-key-exchange.png&quot; alt=&quot;클라이언트와 서버가 ClientHello와 ServerHello로 ML-KEM과 X25519 값을 주고받아 세션 키를 유도하는 X25519MLKEM768 키 교환 흐름&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;X25519MLKEM768 키 교환 흐름&lt;/span&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;ML-KEM을 단독으로 사용하지 않고 X25519를 함께 유지하는 이유는 격자 문제가 오래 연구됐어도 ML-KEM이라는 알고리즘과 그 구현이 실제로 사용된 기간은 아직 짧기 때문입니다. 실제로 NIST가 2016년부터 진행한 양자내성암호 공모에서 4라운드까지 진출한 키 교환 후보인 SIKE는 2022년 7월 &lt;a href=&quot;https://eprint.iacr.org/2022/975&quot; rel=&quot;nofollow&quot;&gt;해독됐습니다&lt;/a&gt;. 격자와는 다른 문제에 기반을 둔 SIKE는 양자컴퓨터가 아닌 기존 컴퓨터의 코어 하나로 약 한 시간 만에 풀렸고(가장 낮은 보안 수준 기준), 이 시간은 이후 약 10분으로 줄었습니다. 하이브리드 방식으로 통신하면 ML-KEM에서 이런 약점이 발견되더라도 X25519가 세션 키를 보호하고, 반대로 X25519가 약해지더라도 ML-KEM이 보호합니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot; id=&quot;서버-측--nfront의-키-교환-전환&quot;&gt;서버 측 — nFront의 키 교환 전환&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;네이버는 양자내성암호를 서비스마다 따로 적용하지 않고 공통 플랫폼 nFront 한 곳에 적용했습니다. nFront의 구성과 전환 과정, 성능 영향을 차례로 살펴봅니다.&lt;/p&gt;
+        &lt;h4 dir=&quot;auto&quot; id=&quot;통합-플랫폼으로-확보한-암호-민첩성&quot;&gt;통합 플랫폼으로 확보한 암호 민첩성&lt;/h4&gt;
+        &lt;p dir=&quot;auto&quot;&gt;nFront는 네이버 서비스로 들어오는 HTTPS 연결을 받아 TLS를 처리하는 공통 플랫폼입니다. 브라우저와 앱의 TLS 연결은 nFront에서 끝나고 각 서비스 서버는 nFront를 거쳐 요청을 받습니다. 이렇게 TLS를 대신 처리하는 곳을 &apos;TLS 종료(termination) 지점&apos;이라고 부릅니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;TLS 종료 지점인 nFront에서 키 교환 방식을 바꾸면 성격이 서로 다른 여러 서비스가 각자 변경할 필요 없이 인터넷 구간에서 동일한 수준의 보호를 받습니다. 이후 알고리즘을 다시 교체해야 할 때도 한 곳만 변경하면 됩니다. 이처럼 시스템을 크게 바꾸지 않고 암호 알고리즘을 빠르게 교체할 수 있는 성질을 &apos;암호 민첩성(crypto agility)&apos;이라고 합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig3-nfront.png&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig3-nfront.png&quot; alt=&quot;브라우저와 앱의 HTTPS 연결을 nFront가 받아 TLS를 처리한 뒤 네이버 서비스로 전달하는 구성&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;nFront 구성&lt;/span&gt;&lt;/p&gt;
+        &lt;h4 dir=&quot;auto&quot; id=&quot;키-교환-그룹-선택과-단계적-적용&quot;&gt;키 교환 그룹 선택과 단계적 적용&lt;/h4&gt;
+        &lt;p dir=&quot;auto&quot;&gt;키 교환 방식과 암호 라이브러리는 다음과 같이 결정했습니다.&lt;/p&gt;
+        &lt;ul dir=&quot;auto&quot;&gt;
+        &lt;li&gt;&lt;strong&gt;키 교환 방식&lt;/strong&gt;: 앞에서 설명한 하이브리드 그룹 &lt;code class=&quot;notranslate&quot;&gt;X25519MLKEM768&lt;/code&gt;을 선택했습니다. TLS에서는 키 교환 방식을 &apos;그룹(named group)&apos;이라고 합니다. 주요 브라우저가 이미 기본으로 제안하는 그룹이어서 별도의 호환성 작업이 필요하지 않았습니다. 현재는 IANA 등록부에서 권장(Recommended) 표시가 붙은 유일한 하이브리드 그룹이기도 합니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;암호 라이브러리&lt;/strong&gt;: OpenSSL 3.5와 oqs-provider로 시작해 여러 구현체를 비교한 뒤 AWS-LC 기반 표준 구현을 선정했습니다. 이를 직접 빌드해 nFront에 통합했습니다.&lt;/li&gt;
+        &lt;/ul&gt;
+        &lt;p dir=&quot;auto&quot;&gt;동향 조사부터 운영 적용까지의 과정을 시기별로 보면 다음과 같습니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;시기&lt;/th&gt;
+        &lt;th&gt;주요 작업&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;2024년 5월&lt;/td&gt;
+        &lt;td&gt;양자내성암호 표준과 생태계의 안정화 동향 조사&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;2025년 9월&lt;/td&gt;
+        &lt;td&gt;OpenSSL 3.5와 oqs-provider로 X25519MLKEM768 키 교환 PoC 구현&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;2025년 4분기&lt;/td&gt;
+        &lt;td&gt;라이브러리 비교와 성능 시험, AWS-LC 기반 표준 구현 선정 및 빌드&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;2025년 12월&lt;/td&gt;
+        &lt;td&gt;개발 환경과 스테이징 환경에 적용&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;2026년 1월&lt;/td&gt;
+        &lt;td&gt;운영 환경에 단계적으로 적용, 장애 0건&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;전환 과정에서는 검증된 표준 구현을 사용하고, 대규모 트래픽에서도 성능을 유지하며, 기존 클라이언트에 영향을 주지 않는다는 원칙을 따랐습니다. 적용은 개발 환경, 스테이징 환경, 운영 환경 순서로 단계적으로 진행했고 단계마다 핸드셰이크 지연과 오류율을 모니터링했습니다. nFront는 요청마다 협상된 키 교환 그룹을 액세스 로그에 기록하므로 서비스별 양자내성암호 사용 비율도 확인할 수 있습니다. 이상이 확인되면 기존 X25519 키 교환으로 즉시 롤백할 수 있도록 준비했습니다.&lt;/p&gt;
+        &lt;h4 dir=&quot;auto&quot; id=&quot;성능과-호환성-영향&quot;&gt;성능과 호환성 영향&lt;/h4&gt;
+        &lt;p dir=&quot;auto&quot;&gt;양자내성암호 적용에 따른 서버와 사용자의 비용 증가는 크지 않았습니다. 사내 성능 시험과 외부 회선 측정, 운영 기록을 종합해 기존 X25519 키 교환과 비교한 결과는 아래 표와 같습니다. 표의 처리량은 신규 연결만 측정한 값이며 연결을 재사용하는 실제 트래픽에서는 영향이 이보다 작습니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;항목&lt;/th&gt;
+        &lt;th&gt;결과&lt;/th&gt;
+        &lt;th&gt;측정 조건&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;서버의 신규 연결 지연&lt;/td&gt;
+        &lt;td&gt;0.19~0.86ms 증가&lt;/td&gt;
+        &lt;td&gt;병렬 스레드 1~100개&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;서버의 신규 연결 처리량&lt;/td&gt;
+        &lt;td&gt;약 10%(7.7~11.8%) 감소&lt;/td&gt;
+        &lt;td&gt;병렬 스레드 1~100개&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;클라이언트 측 핸드셰이크 시간&lt;/td&gt;
+        &lt;td&gt;약 1.4ms 증가&lt;/td&gt;
+        &lt;td&gt;100회 측정, 95% 신뢰구간 1.2~1.7ms&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;양쪽이 주고받는 키 교환 값의 합계&lt;/td&gt;
+        &lt;td&gt;2,272바이트 증가&lt;/td&gt;
+        &lt;td&gt;클라이언트의 ML-KEM 공개키 1,184바이트와 서버의 암호문 1,088바이트&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;장애&lt;/td&gt;
+        &lt;td&gt;0건&lt;/td&gt;
+        &lt;td&gt;운영 환경 전환 기간&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;X25519 대신 X25519MLKEM768을 선택하면 클라이언트가 보내는 키 교환 값은 1,184바이트, 서버가 보내는 값은 1,088바이트 늘어납니다. 두 값을 합친 증가분은 2,272바이트로 웹 페이지 하나의 크기에 비하면 작습니다. 다만 클라이언트의 첫 메시지인 ClientHello는 1,184바이트의 공개키가 더해지면서 단일 패킷(이더넷 MTU 1,500바이트 기준)에 담기지 않아 두 개로 분할되는 경우가 많습니다. TCP는 분할된 데이터를 재조립하도록 설계돼 있습니다. 그런데 일부 서버와 방화벽 같은 중간 장비(middlebox)는 ClientHello가 단일 패킷으로 도착한다고 가정하고 만들어져, 분할된 ClientHello를 받으면 연결을 끊습니다. 이 문제는 Chrome이 양자내성암호 키 교환을 시험 적용한 2023년부터 보고됐습니다. 따라서 양자내성암호를 적용할 때는 서버뿐 아니라 앞단의 네트워크 장비도 함께 점검해야 합니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot; id=&quot;클라이언트-측--브라우저와-앱의-지원-현황&quot;&gt;클라이언트 측 — 브라우저와 앱의 지원 현황&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;양자내성암호가 적용되려면 클라이언트도 이를 지원해야 합니다. 서버는 클라이언트가 제안한 그룹 가운데에서만 선택할 수 있습니다. nFront는 클라이언트가 X25519MLKEM768을 제안하면 이 그룹을 우선 선택하고, 제안하지 않으면 양쪽이 지원하는 기존 방식으로 연결합니다. 클라이언트가 이 그룹을 지원하더라도 설정에 따라 실제 연결에서는 제안하지 않는 경우도 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;2026년 11월 기준 네이버로 들어오는 TLS 1.3 요청의 63~68%가 X25519MLKEM768을 사용하고 있고, 나머지는 클라이언트가 이 그룹을 제안하지 않은 요청입니다. 주요 브라우저는 대부분 지원하지만 앱은 사용하는 네트워크 스택에 따라 지원 여부가 다릅니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;클라이언트&lt;/th&gt;
+        &lt;th&gt;X25519MLKEM768 기본 지원&lt;/th&gt;
+        &lt;th&gt;비고&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;데스크톱 Chrome, Edge, Firefox&lt;/td&gt;
+        &lt;td&gt;지원&lt;/td&gt;
+        &lt;td&gt;2024년부터&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;Android Chrome&lt;/td&gt;
+        &lt;td&gt;지원&lt;/td&gt;
+        &lt;td&gt;-&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;Safari와 iOS·macOS 기본 네트워크 스택을 사용하는 앱&lt;/td&gt;
+        &lt;td&gt;iOS 26, macOS 26부터 지원&lt;/td&gt;
+        &lt;td&gt;iOS 18, macOS 15 이하는 OS 업데이트 필요&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;Android 기본 TLS 스택을 사용하는 앱&lt;/td&gt;
+        &lt;td&gt;미지원&lt;/td&gt;
+        &lt;td&gt;Android 17은 앱에서 직접 활성화하면 사용 가능(2026년 12월 기준)&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;Cronet이나 Conscrypt 2.7.0 이상을 함께 배포하는 앱&lt;/td&gt;
+        &lt;td&gt;지원&lt;/td&gt;
+        &lt;td&gt;앱이 라이브러리를 직접 포함&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;기본 네트워크 스택이 지원하지 않는 환경에서 앱이 양자내성암호로 연결하는 방법은 두 가지입니다. X25519MLKEM768을 지원하는 네트워크 라이브러리를 앱에 포함하거나, OS가 지원하지만 기본값에서 제외한 경우 앱에서 이 그룹을 직접 활성화하는 것입니다. 둘 다 어렵다면 OS의 기본값이 바뀌기를 기다려야 합니다. 네이버페이의 오프라인 결제 단말 Npay Connect는 첫 번째 방법으로, 단말 앱의 네트워크 라이브러리를 교체해 양자내성암호를 지원합니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot; id=&quot;네이버의-다음-목표&quot;&gt;네이버의 다음 목표&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;nFront의 키 교환 적용은 마쳤지만 양자내성암호로의 전환이 끝난 것은 아닙니다. 남은 과제는 인증서의 전자서명을 양자내성 알고리즘으로 바꾸는 일과 이를 둘러싼 규제와 규격 논의입니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot; id=&quot;인증서-전환--크기와-생태계라는-두-과제&quot;&gt;인증서 전환 — 크기와 생태계라는 두 과제&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;HTTPS 연결 한 번에도 여러 서명이 사용됩니다. 루트 인증기관은 중간 인증서에, 중간 인증기관은 서버 인증서에 서명합니다. TLS 1.3에서 서버는 인증서로 자신을 인증할 때 인증서의 공개키와 짝을 이루는 개인키로 핸드셰이크 내용에 서명합니다. 이 서명으로 서버가 해당 개인키를 보유하고 있음을 증명합니다. 사전 공유 키(PSK)로 세션을 재개할 때는 서버가 인증서와 핸드셰이크 서명을 보내지 않습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;NIST가 표준으로 정한 양자내성 전자서명 가운데 중심이 되는 알고리즘은 ML-DSA입니다. ML-DSA는 ML-KEM과 같은 계열의 격자 문제에 기반을 둡니다. 다만 서명과 공개키가 현재 쓰는 ECDSA보다 수십 배 크다는 제약이 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;SLH-DSA는 격자 문제를 사용하지 않고 SHA-256 같은 해시 함수만으로 구성한 전자서명 알고리즘입니다. 해시 함수의 안전성은 수십 년 동안 검증됐으므로, 격자 문제에서 예상하지 못한 약점이 발견되더라도 SLH-DSA가 대안이 될 수 있습니다. 다만 서명이 ML-DSA보다도 크고 생성 시간도 깁니다. 그래서 SLH-DSA는 인증서로 서버를 인증할 때마다 서명이 필요한 TLS 핸드셰이크보다는 펌웨어나 루트 인증서처럼 서명 빈도가 낮은 용도에 적합합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;현재 네이버의 서버 인증서는 주로 ECDSA를 사용합니다. 이 인증서를 양자내성 전자서명으로 전환하려면 두 가지 과제를 해결해야 합니다. 하나는 인증서의 크기가 커진다는 점입니다. 다른 하나는 인증기관과 브라우저 개발사의 협의체인 CA/Browser Forum이 정한 기본 요건(Baseline Requirements)이 아직 ML-DSA를 허용하지 않는다는 점입니다. 공개 웹사이트의 TLS 서버 인증서는 이 기본 요건을 지켜야 브라우저에서 신뢰받을 수 있습니다.&lt;/p&gt;
+        &lt;h4 dir=&quot;auto&quot; id=&quot;늘어나는-핸드셰이크-크기&quot;&gt;늘어나는 핸드셰이크 크기&lt;/h4&gt;
+        &lt;p dir=&quot;auto&quot;&gt;ML-DSA 가운데 가장 작은 파라미터인 ML-DSA-44도 서명 하나가 2,420바이트로, 약 70바이트인 ECDSA P-256 서명의 30배가 넘습니다. 자체 서명 인증서 한 장만 사용해 시험했을 때 클라이언트가 받는 핸드셰이크 데이터는 ECDSA에서 1,862바이트, ML-DSA-44에서 7,809바이트로 약 6KB 늘었습니다. 중간 인증서까지 포함되는 실제 인증서 체인에서는 차이가 더 커집니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;키 교환과 인증서에서 주고받는 값의 크기를 비교하면 다음과 같습니다. 키 교환 값과 인증서의 공개키는 하나에 1KB 정도 늘어나지만, 서명은 하나에 2KB 이상 늘어납니다. 핸드셰이크 한 번에 서명이 여러 개 들어가므로 인증서에서 늘어나는 크기가 훨씬 큽니다.&lt;/p&gt;
+        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
+        &lt;thead&gt;
+        &lt;tr&gt;
+        &lt;th&gt;항목&lt;/th&gt;
+        &lt;th&gt;현재&lt;/th&gt;
+        &lt;th&gt;양자내성암호&lt;/th&gt;
+        &lt;/tr&gt;
+        &lt;/thead&gt;
+        &lt;tbody&gt;
+        &lt;tr&gt;
+        &lt;td&gt;클라이언트의 키 교환 값&lt;/td&gt;
+        &lt;td&gt;X25519 32바이트&lt;/td&gt;
+        &lt;td&gt;X25519MLKEM768 1,216바이트&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;서버의 키 교환 값&lt;/td&gt;
+        &lt;td&gt;X25519 32바이트&lt;/td&gt;
+        &lt;td&gt;X25519MLKEM768 1,120바이트&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;인증서의 공개키&lt;/td&gt;
+        &lt;td&gt;ECDSA P-256 65바이트&lt;/td&gt;
+        &lt;td&gt;ML-DSA-44 1,312바이트&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;tr&gt;
+        &lt;td&gt;서명 1개&lt;/td&gt;
+        &lt;td&gt;ECDSA P-256 약 70바이트&lt;/td&gt;
+        &lt;td&gt;ML-DSA-44 2,420바이트, SLH-DSA 7,856바이트 이상&lt;/td&gt;
+        &lt;/tr&gt;
+        &lt;/tbody&gt;
+        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
+        &lt;p dir=&quot;auto&quot;&gt;인증서가 커지면 TLS 핸드셰이크 성능에 다음과 같은 영향이 있을 것으로 예상합니다.&lt;/p&gt;
+        &lt;ul dir=&quot;auto&quot;&gt;
+        &lt;li&gt;&lt;strong&gt;TCP 초기 혼잡 윈도우 초과&lt;/strong&gt;: TCP는 연결 초기에 상대의 확인 응답(ACK)을 받기 전까지 보낼 수 있는 데이터를 &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc6928&quot; rel=&quot;nofollow&quot;&gt;초기 혼잡 윈도우&lt;/a&gt;(initial congestion window)로 제한합니다. 그 크기는 통상 10세그먼트(패킷 10개, 약 14.6KB)입니다. 일반적인 공개 웹 서버의 핸드셰이크에는 서명 5개(인증서 체인의 인증기관 서명 2개, 인증서 투명성(Certificate Transparency) 로그의 서명 2개, 서버의 핸드셰이크 서명 1개)와 공개키 2개(서버 인증서와 중간 인증서)가 포함됩니다. 이를 모두 ML-DSA-44로 교체하면 서명과 공개키만으로 약 14.7KB가 되어 이 값을 초과합니다. 이 경우 서버는 첫 응답을 한 번에 전송하지 못하고 왕복이 한 번 추가됩니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;QUIC 증폭 방지 제한(anti-amplification limit)&lt;/strong&gt;: HTTP/3가 사용하는 QUIC에서 서버는 주소를 위조한 증폭 공격에 악용되지 않도록, &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc9000#section-8.1&quot; rel=&quot;nofollow&quot;&gt;클라이언트 주소를 검증하기 전&lt;/a&gt;에는 수신한 데이터의 3배까지만 전송할 수 있습니다. 인증서 체인이 이 한도를 초과하면 TCP와 마찬가지로 왕복이 추가됩니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;패킷 손실의 영향&lt;/strong&gt;: 핸드셰이크에 필요한 패킷 수가 늘어나면 그만큼 손실과 재전송이 발생할 가능성도 높아집니다. 따라서 모바일 네트워크처럼 손실률이 높은 환경에서는 지연이 커질 수 있습니다.&lt;/li&gt;
+        &lt;li&gt;&lt;strong&gt;전송량 증가&lt;/strong&gt;: 인증서는 세션 재개가 아닌 전체 핸드셰이크(full handshake)마다 전송되므로, 늘어난 크기가 신규 연결 수에 비례해 누적됩니다.&lt;/li&gt;
+        &lt;/ul&gt;
+        &lt;h4 dir=&quot;auto&quot; id=&quot;web-pki의-기본-요건과-mtc&quot;&gt;Web PKI의 기본 요건과 MTC&lt;/h4&gt;
+        &lt;p dir=&quot;auto&quot;&gt;Web PKI(브라우저가 신뢰하는 인증서 체계)의 TLS 서버 인증서는 CA/Browser Forum의 기본 요건을 따라야 하므로 아직 ML-DSA를 쓸 수 없습니다. 인증서 생태계에서는 어떤 형식의 양자내성 인증서를 표준으로 삼을지를 두고 논의가 이어지고 있습니다. 기존 인증서 체인에서 서명 알고리즘만 ML-DSA로 바꾸면 앞에서 설명한 크기 문제가 생기기 때문입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;Google은 이 문제를 해결하기 위해 Chrome의 Web PKI용 양자내성 인증서로 MTC(Merkle Tree Certificates)를 채택하기로 했습니다. MTC는 서명 알고리즘이 아니라 인증서의 구조를 바꾸는 방식으로, ML-DSA 같은 양자내성 서명을 쓰되 핸드셰이크에 실리는 서명의 수를 줄입니다. MTC에서 인증기관은 인증서마다 서명하는 대신, 여러 인증서의 정보를 담은 머클 트리의 체크포인트(checkpoint)와 하위 트리(subtree)에 서명합니다. 브라우저가 어떤 하위 트리를 신뢰할 수 있는지 미리 알고 있으면 서버는 이 정보를 활용하는 랜드마크 기준 MTC(landmark-relative)를 보낼 수 있습니다. 이 경우 인증기관의 서명을 생략하고 포함 증명(inclusion proof)으로 인증서가 해당 트리에 속하는지 확인할 수 있습니다. 하위 트리 정보를 미리 받지 않아도 검증할 수 있는 독립형 MTC(standalone)에는 인증기관의 서명이 포함됩니다. 두 방식 모두 인증서로 서버를 인증할 때는 서버가 직접 핸드셰이크 내용에 서명합니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;12월 3일 발표에서 Google은 2027년 초부터 MTC를 사용할 수 있도록 인증기관들과 준비하고 있으며 상호운용성 시험도 시작했다고 밝혔습니다. 다른 주요 브라우저 대부분도 MTC 지원을 발표했다고 덧붙였습니다. Cloudflare는 2027년 초에 첫 MTC 인증서를 무료로 발급할 계획입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;네이버는 두 방식을 모두 시험하고 있습니다. CA/Browser Forum의 기본 요건을 따르지 않아도 되는 사설 인증기관을 직접 운영하며, 기존 형식의 ML-DSA 인증서를 발급하는 시험 환경을 구축해 크기와 성능을 측정하고 있습니다. 또한 네이버클라우드의 자회사이자 공개 인증기관인 NAVER Cloud Trust Services도 MTC 시험에 참여하고 있습니다.&lt;/p&gt;
+        &lt;h3 dir=&quot;auto&quot; id=&quot;규제와-규격--논의-참여와-선도&quot;&gt;규제와 규격 — 논의 참여와 선도&lt;/h3&gt;
+        &lt;p dir=&quot;auto&quot;&gt;양자내성암호 전환은 개별 기업의 서버 설정 변경만으로 완료되지 않습니다. 브라우저와 앱, 인증기관이 함께 전환하고 검증 제도도 정비돼야 합니다. 어떤 시스템을 언제까지 전환할지에 대한 세부 기준도 아직 논의되고 있습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;네이버는 먼저 적용한 경험을 바탕으로 이 논의에 앞장서 참여하고 있습니다. 여러 기관과 협업하며 양자내성암호 전환 고려사항과 우선 도입 대상, 전환 계획에 관한 의견을 제시하고 있습니다. 이 글처럼 적용 과정과 측정 결과를 공개해 전환을 준비하는 다른 조직이 참고할 수 있도록 하는 것도 그 일환입니다. 앞으로도 인증서 형식을 둘러싼 국제 표준 논의와 국내 검증 제도 개편 과정에 참여해, 운영 환경에서 확인한 사실을 근거로 의견을 낼 예정입니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot; id=&quot;마치며&quot;&gt;마치며&lt;/h2&gt;
+        &lt;p dir=&quot;auto&quot;&gt;네이버는 2026년 1월에 주요 서비스의 HTTPS 연결에 양자내성암호 키 교환 적용을 마쳤습니다. 적용 대상과 요건은 다르지만 시점만 비교하면 &lt;a href=&quot;https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks&quot; rel=&quot;nofollow&quot;&gt;미국 연방 기관의 중요 시스템에 적용되는 키 교환 전환 기한&lt;/a&gt;인 2030년 말보다 5년 가까이 앞섰습니다. KCMVP에서 공개키 암호 기능이 있는 모든 암호모듈에 &lt;a href=&quot;https://www.ncsc.go.kr/ko/main/PageLink.html?token=MDEyMzQ1Njc4OWFiY2RlZrBvBnCd4cC_Aqu-HrYk1bjY5ceD7POZ8O6txZr6KvMeZJhRV8iq7IvhLELla-3OsbsNHB7kv4F1xQZdO5h8TljYDwsJs4Rw-xrvJJfRBtvp&quot; rel=&quot;nofollow&quot;&gt;KEM 탑재를 의무화할 예정인 2029년 1월&lt;/a&gt;과 비교해도 3년 빠른 시점입니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;이렇게 앞설 수 있었던 데는 두 가지 이유가 있습니다. 하나는 준비를 일찍 시작했다는 점입니다. 2024년부터 동향을 지켜보며 준비해 온 덕분에 PoC부터 운영 적용까지 넉 달 만에 마칠 수 있었습니다. 다른 하나는 암호 민첩성이 높은 구조였다는 점입니다. HTTPS 연결 처리가 nFront 한 곳으로 일원화돼 있어, nFront의 키 교환 방식만 바꿔 서비스 코드를 수정하지 않고 주요 서비스에 적용할 수 있었습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;기존 암호를 해독할 수 있는 양자컴퓨터가 언제 등장할지는 여전히 알 수 없습니다. 다만 브라우저나 앱과 nFront가 X25519MLKEM768을 협상한 연결에서는 하이브리드 키 교환으로 통신 내용의 기밀성을 보호합니다. 1년 가까이 운영한 결과 비용 증가는 크지 않았습니다. 다음 과제인 인증서 전환도 시험 환경에서 크기와 성능을 측정하면서 준비하고 있습니다. 사용자는 브라우저와 앱을 최신 상태로 유지하는 것 외에 따로 설정하거나 준비할 것이 없습니다.&lt;/p&gt;
+        &lt;p dir=&quot;auto&quot;&gt;네이버는 규제 기한을 기다리지 않고 직접 검증한 기술을 운영 환경에 먼저 적용해 왔습니다. 앞으로도 새로 나오는 표준과 암호 분석 연구를 계속 추적하며, 사용자의 데이터가 지금은 물론 Q-day 이후에도 안전하도록 필요한 기술을 연구하고 적용해 나가겠습니다.&lt;/p&gt;
+        &lt;h2 dir=&quot;auto&quot; id=&quot;참고-자료&quot;&gt;참고 자료&lt;/h2&gt;
+        &lt;ul dir=&quot;auto&quot;&gt;
+        &lt;li&gt;NIST, &lt;a href=&quot;https://csrc.nist.gov/pubs/fips/203/final&quot; rel=&quot;nofollow&quot;&gt;FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism Standard&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;IETF, &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc10024&quot; rel=&quot;nofollow&quot;&gt;RFC 10024 Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;IETF, &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc6928&quot; rel=&quot;nofollow&quot;&gt;RFC 6928 Increasing TCP&apos;s Initial Window&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;IETF, &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc9000#section-8.1&quot; rel=&quot;nofollow&quot;&gt;RFC 9000 QUIC: A UDP-Based Multiplexed and Secure Transport&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;NIST, &lt;a href=&quot;https://csrc.nist.gov/pubs/ir/8547/final&quot; rel=&quot;nofollow&quot;&gt;IR 8547 Transition to Post-Quantum Cryptography Standards&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;NIST, &lt;a href=&quot;https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security&quot; rel=&quot;nofollow&quot;&gt;NIST Statement on Implications of Recent Research on Cryptographic Security&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Federal Register, &lt;a href=&quot;https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks&quot; rel=&quot;nofollow&quot;&gt;Executive Order 14412&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;OMB, &lt;a href=&quot;https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf&quot; rel=&quot;nofollow&quot;&gt;M-26-15 Execution of the Migration to Post-Quantum Cryptography (PDF)&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;ONCD, NSA, CISA, &lt;a href=&quot;https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities&quot; rel=&quot;nofollow&quot;&gt;Joint Statement on Recent Advances in Cryptographic and Cybersecurity Capabilities&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Breaking Defense, &lt;a href=&quot;https://breakingdefense.com/2026/12/nsa-urges-immediate-shift-to-post-quantum-encryption-for-national-security-systems/&quot; rel=&quot;nofollow&quot;&gt;NSA urges &apos;immediate&apos; shift to post-quantum encryption for National Security Systems&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;NSA, &lt;a href=&quot;https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/&quot; rel=&quot;nofollow&quot;&gt;NSA Advises Immediate Transition to Post-Quantum Cryptography to Protect National Security Systems&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;NSA, &lt;a href=&quot;https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF&quot; rel=&quot;nofollow&quot;&gt;Immediate Actions Push Toward PQC (PDF)&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;NCSC, &lt;a href=&quot;https://www.ncsc.gov.uk/news/ncsc-advises-urgent-action-on-migration-to-post-quantum-cryptography&quot; rel=&quot;nofollow&quot;&gt;NCSC advises urgent action on migration to post-quantum cryptography&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Amazon, Anthropic, Apple, Cloudflare, Google, Meta, Microsoft, OpenAI, Oracle, &lt;a href=&quot;https://openai.com/index/joint-statement-post-quantum-cryptography/&quot; rel=&quot;nofollow&quot;&gt;Joint statement on transition to post-quantum cryptography&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;OpenAI, Anthropic, &lt;a href=&quot;https://openai.com/index/joint-statement-recent-advances-cryptography/&quot; rel=&quot;nofollow&quot;&gt;Joint statement from OpenAI and Anthropic on recent advances in cryptography&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Filippo Valsorda, &lt;a href=&quot;https://words.filippo.io/nsa-advisory/&quot; rel=&quot;nofollow&quot;&gt;What to Make of the NSA Advisory&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Google, &lt;a href=&quot;https://blog.google/innovation-and-ai/technology/safety-security/cryptography-migration-timeline/&quot; rel=&quot;nofollow&quot;&gt;Quantum frontiers may be closer than they appear&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Google, &lt;a href=&quot;https://blog.google/security/cultivating-a-robust-and-efficient-quantum-safe-https/&quot; rel=&quot;nofollow&quot;&gt;Cultivating a robust and efficient quantum-safe HTTPS&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Google, &lt;a href=&quot;https://blog.google/security/keeping-https-connections-safe-in-chrome/&quot; rel=&quot;nofollow&quot;&gt;Keeping HTTPS Connections Safe in Chrome&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Cloudflare, &lt;a href=&quot;https://blog.cloudflare.com/post-quantum-roadmap&quot; rel=&quot;nofollow&quot;&gt;Cloudflare targets 2029 for full post-quantum security&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Cloudflare, &lt;a href=&quot;https://blog.cloudflare.com/pq-is-still-safe/&quot; rel=&quot;nofollow&quot;&gt;Post-quantum cryptography is still safe&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Cloudflare, &lt;a href=&quot;https://blog.cloudflare.com/project-quantum-leap/&quot; rel=&quot;nofollow&quot;&gt;Project Quantum Leap: Cloudflare will be fully post-quantum in 2027&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Gidney, Ekerå, &lt;a href=&quot;https://arxiv.org/abs/1905.09749&quot; rel=&quot;nofollow&quot;&gt;How to factor 2048 bit RSA integers in 8 hours using 20 million noisy qubits&lt;/a&gt; (2019)&lt;/li&gt;
+        &lt;li&gt;Gidney, &lt;a href=&quot;https://arxiv.org/abs/2505.15917&quot; rel=&quot;nofollow&quot;&gt;How to factor 2048 bit RSA integers with less than a million noisy qubits&lt;/a&gt; (2025)&lt;/li&gt;
+        &lt;li&gt;Castryck, Decru, &lt;a href=&quot;https://eprint.iacr.org/2022/975&quot; rel=&quot;nofollow&quot;&gt;An efficient key recovery attack on SIDH&lt;/a&gt; (2022)&lt;/li&gt;
+        &lt;li&gt;Anthropic, &lt;a href=&quot;https://github.com/anthropics/formal-math/tree/main/lattices&quot; rel=&quot;nofollow&quot;&gt;formal-math lattices 저장소&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Microsoft, &lt;a href=&quot;https://www.microsoft.com/en-us/security/blog/2026/06/30/microsoft-advances-quantum-safe-security-as-the-risk-timeline-shifts/&quot; rel=&quot;nofollow&quot;&gt;Accelerating the quantum-safe timeline&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Apple, &lt;a href=&quot;https://support.apple.com/en-gb/122756&quot; rel=&quot;nofollow&quot;&gt;Prepare your network for quantum-secure encryption in TLS&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;Google, &lt;a href=&quot;https://github.com/google/conscrypt/releases&quot; rel=&quot;nofollow&quot;&gt;Conscrypt releases&lt;/a&gt;&lt;/li&gt;
+        &lt;li&gt;AOSP, &lt;a href=&quot;https://android.googlesource.com/platform/external/conscrypt/+/fc8c5bc72ac675e5ca7f83f07cf28c996ddb2b44&quot; rel=&quot;nofollow&quot;&gt;Disable X25519MLKEM768 in default Conscrypt TLS named groups&lt;/a&gt;&lt;/li&gt;
+        &lt;/ul&gt;&lt;/body&gt;&lt;/html&gt;
+      </content:encoded>
+    </item>
     <item>
       <title>실사 느낌 광고 영상 제작을 위한 harness MCP 기반 프롬프팅</title>
       <link>https://d2.naver.com/helloworld/3951194</link>
       <guid>https://d2.naver.com/helloworld/3951194</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -104,7 +477,7 @@
       <title>Kubernetes에서 HBase WAL 저장소 고르기</title>
       <link>https://d2.naver.com/helloworld/0483461</link>
       <guid>https://d2.naver.com/helloworld/0483461</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;이 글은 HBase를 Kubernetes에서 실행하기 위해 WAL(Write-Ahead Log) 저장소가 갖춰야 할 네 가지 조건을 정리하고, 이 조건으로 HDFS(Hadoop Distributed File System)와 JuiceFS를 비교해 WAL을 어디에 저장할지 정한 과정을 다룹니다. 결론은 HFile을 JuiceFS에, WAL을 WAL 전용 소규모 HDFS에 저장하는 구성입니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;AIDA(Advanced Interface for Data &amp;amp; AI)는 네이버의 사내 통합 데이터 플랫폼입니다. YARN(Yet Another Resource Negotiator)의 Docker 컨테이너 지원 기능으로 Hadoop 클러스터에서 HBase를 실행하는 방식으로, HBase 클러스터의 설치와 운영을 지원해 왔습니다.&lt;/p&gt;
@@ -275,7 +648,7 @@
       <title>한 몸에서 이웃으로: Cilium에서 분리해 eBPF로 다시 만든 n3r Egress Gateway</title>
       <link>https://d2.naver.com/helloworld/1793962</link>
       <guid>https://d2.naver.com/helloworld/1793962</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -372,7 +745,7 @@
       <title>에이전트, 개념부터 같이 정리해봐요 — 워크플로와 하네스, 도구</title>
       <link>https://d2.naver.com/helloworld/3643442</link>
       <guid>https://d2.naver.com/helloworld/3643442</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;2025년부터는 &apos;에이전트&apos;, 2026년 들어서는 &apos;하네스(harness)&apos;라는 말을 저와 동료들이 일상에서 아무렇지 않게 쓰고 있습니다. 그런데 대화를 이어 가다 보면 각자 머릿속에 그리는 그림이 다르다는 것을 여러 번 느꼈습니다. 누구는 루프를, 누구는 챗봇을, 누구는 자동화 파이프라인을 떠올렸습니다. 에이전트 아키텍처 스터디를 하면서 가장 자주 부딪힌 것도 결국 용어 문제였습니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;이 용어들이 어딘가에 공통의 개념으로 정리되어 있는지 찾아봤지만, 제가 찾은 범위에서는 없었습니다. 같은 개념을 업체나 글마다 다르게 부르기도 했습니다. 그래서 정답을 제시하기보다 각 용어가 무엇을 가리키는지 같이 맞춰 보고 싶었습니다. 기준을 한 번 꺼내 놓고 맞춰 두면 이후 논의가 훨씬 수월해질 것 같았습니다.&lt;/p&gt;
@@ -787,7 +1160,7 @@
       <title>JuiceFS P2P 워밍업 — GPU 노드들이 캐시를 서로 나눠 채우게 하기</title>
       <link>https://d2.naver.com/helloworld/9583491</link>
       <guid>https://d2.naver.com/helloworld/9583491</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;AI 모델을 학습하거나 서빙할 때는 가중치와 학습 데이터를 공유 파일 시스템 하나에 올려 두고, 여러 GPU 노드가 같은 데이터를 동시에 읽는 구성이 일반적입니다. JuiceFS처럼 오브젝트 스토리지를 백엔드로 쓰는 파일 시스템은 이런 구성에 잘 맞습니다. 데이터는 오브젝트 스토리지에 한 벌만 있고, 각 노드가 그것을 마운트해서 함께 읽습니다.&lt;/p&gt;
         &lt;p dir=&quot;auto&quot;&gt;네이버에서 JuiceFS를 도입한 과정은 &lt;a href=&quot;https://d2.naver.com/helloworld/4555524&quot; rel=&quot;nofollow&quot;&gt;AI 플랫폼을 위한 스토리지 JuiceFS 도입기&lt;/a&gt;, Hadoop 생태계와의 연동은 &lt;a href=&quot;https://d2.naver.com/helloworld/5215257&quot; rel=&quot;nofollow&quot;&gt;JuiceFS: 오브젝트 스토리지를 활용하는 HDFS 호환 분산 파일 시스템&lt;/a&gt;에서 다뤘습니다. 이 글은 그 이후에 부딪힌 문제를 다룹니다. 여러 GPU 노드가 동시에 캐시를 워밍업하면 노드마다 같은 데이터를 따로 내려받게 됩니다. 이 중복 전송 문제를 해결하기 위해, 노드끼리 캐시를 나눠 채우는 P2P 워밍업을 설계했습니다. 그 결과 10개 노드가 100GiB 데이터셋을 동시에 워밍업했을 때, 각자 내려받는 경우보다 워밍업은 4.7배 빨라졌고 오브젝트 스토리지 읽기는 85% 줄었습니다.&lt;/p&gt;
@@ -1114,7 +1487,7 @@
       <title>FE News 26년 12월 소식을 전해드립니다.</title>
       <link>https://d2.naver.com/news/4996935</link>
       <guid>https://d2.naver.com/news/4996935</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1235,7 +1608,7 @@
       <title>Jetpack Compose 기반 커스텀 3D 캐러셀 개발기</title>
       <link>https://d2.naver.com/helloworld/7426315</link>
       <guid>https://d2.naver.com/helloworld/7426315</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;Jetpack Compose(안드로이드의 선언형 UI 툴킷)로 가로로 넘기는 목록을 만들 때는 대부분 &lt;code class=&quot;notranslate&quot;&gt;LazyRow&lt;/code&gt;부터 떠올리실 겁니다. 그런데 최근 저희 팀에서 만든 화면 중에는 아무리 고민해도 &lt;code class=&quot;notranslate&quot;&gt;LazyRow&lt;/code&gt;로는 만들 수 없는 UI가 있었습니다. 이 글에서는 그 UI를 커스텀 3D 캐러셀로 직접 만든 경험을 소개하고, 그 과정에서 만난 다음 세 가지 이슈를 어떻게 풀었는지 정리합니다.&lt;/p&gt;
         &lt;ol dir=&quot;auto&quot;&gt;
@@ -1836,7 +2209,7 @@
       <title>운영자의 시간을 아끼는 AI 에이전트 2부 - MCP 부터 Agent 설계까지</title>
       <link>https://d2.naver.com/helloworld/5073599</link>
       <guid>https://d2.naver.com/helloworld/5073599</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -1939,7 +2312,7 @@
       <title>운영자의 시간을 아끼는 AI 에이전트 1부 - RCA·Q&amp;A 운영 지식그래프</title>
       <link>https://d2.naver.com/helloworld/6934862</link>
       <guid>https://d2.naver.com/helloworld/6934862</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2038,7 +2411,7 @@
       <title>AI가 만든 결과를 그대로 믿고 계신가요?</title>
       <link>https://d2.naver.com/helloworld/5512498</link>
       <guid>https://d2.naver.com/helloworld/5512498</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2139,7 +2512,7 @@
       <title>OmniEvaluator: AI 모델과 에이전트를 위한 통합 평가 프레임워크</title>
       <link>https://d2.naver.com/helloworld/4331341</link>
       <guid>https://d2.naver.com/helloworld/4331341</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2238,7 +2611,7 @@
       <title>AI 신입사원을 뉴스 데이터 시니어로 키우는 레포, news-data</title>
       <link>https://d2.naver.com/helloworld/3284900</link>
       <guid>https://d2.naver.com/helloworld/3284900</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2338,7 +2711,7 @@
       <title>새벽 3시 54분, Agent가 먼저 분석하고 처리했습니다</title>
       <link>https://d2.naver.com/helloworld/1126768</link>
       <guid>https://d2.naver.com/helloworld/1126768</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2446,7 +2819,7 @@
       <title>뇌를 닮은 세컨드 브레인: 토큰 낭비 없는 RAG</title>
       <link>https://d2.naver.com/helloworld/5087915</link>
       <guid>https://d2.naver.com/helloworld/5087915</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2555,7 +2928,7 @@
       <title>GPU 노드 검증 자동화: 상시 점검부터 부하 검증까지</title>
       <link>https://d2.naver.com/helloworld/7131556</link>
       <guid>https://d2.naver.com/helloworld/7131556</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2659,7 +3032,7 @@
       <title>Spark 배치 파이프라인 Distributed Tracing 도입</title>
       <link>https://d2.naver.com/helloworld/2526679</link>
       <guid>https://d2.naver.com/helloworld/2526679</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2752,7 +3125,7 @@
       <title>온톨로지, 구축에서 활용까지. 질문이 답을 설계한다.</title>
       <link>https://d2.naver.com/helloworld/5037527</link>
       <guid>https://d2.naver.com/helloworld/5037527</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2876,7 +3249,7 @@
       <title>Devops Agent 리포트 오이데~ 평가 야호~</title>
       <link>https://d2.naver.com/helloworld/0118355</link>
       <guid>https://d2.naver.com/helloworld/0118355</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -2969,7 +3342,7 @@
       <title>부족한 건 모델이 아니라 팀 문서였다: 팀 공유 지식층 Third Brain 구축기</title>
       <link>https://d2.naver.com/helloworld/2622882</link>
       <guid>https://d2.naver.com/helloworld/2622882</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
+      <pubDate>Wed, 16 Dec 2026 07:17:24 GMT</pubDate>
       <content:encoded>
         &lt;div class=&quot;se-viewer se-theme-default&quot; lang=&quot;ko-KR&quot;&gt;
         &lt;!-- SE_DOC_HEADER_START --&gt;
@@ -3057,379 +3430,6 @@
         &lt;script type=&quot;text/data&quot; class=&quot;__se_module_data&quot; data-module-v2=&apos;{&quot;type&quot;: &quot;v2_text&quot;, &quot;id&quot;: &quot;SE-13305553-2856-44a6-b5f6-8703645b0c8d&quot;, &quot;data&quot;: {&quot;ctype&quot;: &quot;text&quot;  }}&apos;&gt;&lt;/script&gt;
         &lt;/div&gt;    &lt;/div&gt;
         &lt;/div&gt;
-      </content:encoded>
-    </item>
-    <item>
-      <title>선제 대응 3년 차 - 네이버가 양자내성암호로 전환해 온 과정</title>
-      <link>https://d2.naver.com/helloworld/8385956</link>
-      <guid>https://d2.naver.com/helloworld/8385956</guid>
-      <pubDate>Tue, 15 Dec 2026 11:49:29 GMT</pubDate>
-      <content:encoded>
-        &lt;html&gt;&lt;head&gt;&lt;/head&gt;&lt;body&gt;&lt;p dir=&quot;auto&quot;&gt;2026년 12월 초 미국 정부와 빅테크가 지금의 공개키 암호를 대체할 양자내성암호(Post-Quantum Cryptography, PQC)로의 전환을 서두르자는 발표를 잇달아 냈습니다. AI 기업들은 인터넷에서 사용되는 일부 암호의 수학적 약점을 발견해 미국 정부에 알렸다고 밝히기도 했습니다. 약점의 정체는 아직 밝혀지지 않았지만 결론은 같습니다. 양자내성암호로의 전환을 서둘러야 한다는 것입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;네이버는 이 발표들보다 열 달 넘게 앞선 2026년 1월부터 주요 서비스의 HTTPS 연결에 양자내성암호 키 교환을 적용해 운영하고 있습니다. 브라우저나 앱이 X25519MLKEM768을 제안하면 이 방식을 우선 선택합니다. X25519MLKEM768은 기존 타원곡선 키 교환(X25519)에 NIST(미국 국립표준기술연구소) 표준 ML-KEM을 더한 하이브리드 방식입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이렇게 빠르게 전환할 수 있었던 것은 네이버 서비스의 HTTPS 연결을 nFront라는 공통 플랫폼 한 곳에서 처리해 온 덕분입니다. nFront의 키 교환 방식만 바꾸면 메일, 블로그, 카페, 쇼핑, 뉴스 같은 서비스의 코드를 수정하지 않고도 한 번에 양자내성암호가 적용됩니다. PoC부터 운영 적용까지도 장애나 사용자 영향 없이 빠르게 마쳤습니다. 2026년 11월 기준 네이버로 들어오는 TLS 1.3 요청의 63~68%가 양자내성암호 키 교환을 사용하고 있으며 서버의 신규 연결 지연 증가는 1ms 미만입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;양자내성암호 적용을 검토하는 분들께 참고가 되도록 전환이 왜 필요하고 왜 더 서둘러야 하는지, 네이버가 nFront에 양자내성암호를 어떻게 적용했고 다음으로 무엇을 준비하고 있는지를 정리했습니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot; id=&quot;양자내성암호를-적용해야-하는-이유&quot;&gt;양자내성암호를 적용해야 하는 이유&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;HTTPS에서 공개키 암호가 맡는 역할, 양자컴퓨터가 이를 무너뜨리는 원리, 아직 해독이 불가능한 지금 대응해야 하는 이유를 살펴봅니다. 이어서 2026년 들어 AI 연구를 둘러싼 발표와 각국의 기한 조정으로 전환 시점이 앞당겨지고 있는 상황을 정리합니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot; id=&quot;https를-지키는-공개키-암호--키-교환과-인증&quot;&gt;HTTPS를 지키는 공개키 암호 — 키 교환과 인증&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;양자컴퓨터에 취약한 기존 공개키 암호는 TLS, SSH, VPN, 코드 서명 등 여러 곳에 사용됩니다. 그중 현재 업계에서 영향이 가장 클 것으로 보고 대응도 가장 적극적으로 이루어지는 분야는 HTTPS의 암호화를 맡는 TLS입니다. 웹과 모바일 앱의 통신 대부분이 HTTPS를 사용하기 때문입니다. 양자컴퓨터의 위협을 이해하려면 TLS의 어느 부분이 취약해지는지부터 구분해야 합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;HTTPS 연결을 시작할 때 클라이언트와 서버는 누구나 통신 내용을 관찰할 수 있는 인터넷 위에서 두 가지 작업을 수행합니다.&lt;/p&gt;
-        &lt;ol dir=&quot;auto&quot;&gt;
-        &lt;li&gt;&lt;strong&gt;키 교환&lt;/strong&gt;: 이번 연결에서 사용할 암호 키(세션 키)를 합의합니다. 통신 내용을 모두 관찰한 공격자도 이 키는 알아낼 수 없어야 합니다. 이후의 데이터는 이 키를 사용하는 대칭키 암호로 암호화합니다.&lt;/li&gt;
-        &lt;li&gt;&lt;strong&gt;인증&lt;/strong&gt;: 접속한 서버가 실제로 해당 도메인(예: naver.com)의 서버인지 확인합니다. 서버는 인증기관(CA)이 서명한 인증서를 제시하고 클라이언트는 그 서명을 검증합니다.&lt;/li&gt;
-        &lt;/ol&gt;
-        &lt;p dir=&quot;auto&quot;&gt;현재 키 교환에는 X25519 같은 ECC(타원곡선 암호)가, 인증에는 RSA나 ECC 전자서명이 주로 사용됩니다. 모두 공개키 암호이며 큰 수의 소인수분해나 타원곡선 이산로그 문제를 기존 컴퓨터로는 현실적인 시간 안에 풀 수 없다는 가정에 기반을 둡니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot; id=&quot;양자컴퓨터가-바꾸는-것--쇼어-알고리즘과-q-day&quot;&gt;양자컴퓨터가 바꾸는 것 — 쇼어 알고리즘과 Q-day&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;1994년 피터 쇼어(Peter Shor)는 양자컴퓨터로 소인수분해와 이산로그 문제를 다항 시간에 푸는 쇼어 알고리즘(Shor&apos;s algorithm)을 발표했습니다. 쇼어 알고리즘은 두 문제를 주기 찾기 문제로 바꾼 뒤, 양자컴퓨터에서 그 주기를 효율적으로 찾아냅니다. 충분한 규모의 양자컴퓨터가 등장하면 RSA와 ECC는 더 이상 안전하지 않습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;그런데도 기존 암호가 아직 해독되지 않은 것은 지금의 양자컴퓨터가 그만큼 크지 않기 때문입니다. 양자컴퓨터의 기본 단위인 큐비트는 오류율이 높아 다수의 물리 큐비트로 오류를 정정한 논리 큐비트 하나를 구성해야 합니다. 이 때문에 암호 해독에는 현재보다 훨씬 큰 규모의 양자컴퓨터가 필요합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;다만 필요한 규모의 추정치는 빠르게 줄고 있습니다. 2048비트 RSA를 해독하는 데 필요한 물리 큐비트는 &lt;a href=&quot;https://arxiv.org/abs/1905.09749&quot; rel=&quot;nofollow&quot;&gt;2019년 추정&lt;/a&gt; 약 2,000만 개(8시간)에서 &lt;a href=&quot;https://arxiv.org/abs/2505.15917&quot; rel=&quot;nofollow&quot;&gt;2025년 추정&lt;/a&gt; 100만 개 미만(일주일 미만)으로 줄었습니다. 실행 시간은 늘었지만 필요한 큐비트는 6년 만에 20분의 1 이하로 줄었습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;기존 공개키 암호를 해독할 수 있는 규모의 양자컴퓨터를 &apos;CRQC(cryptographically relevant quantum computer)&apos;라고 하며, CRQC가 등장하는 시점을 흔히 &apos;Q-day&apos;라고 부릅니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot; id=&quot;hndl--지금-수집하고-나중에-해독하는-공격&quot;&gt;HNDL — 지금 수집하고 나중에 해독하는 공격&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;Q-day가 아직 오지 않았는데도 지금 대응해야 하는 이유는 HNDL(Harvest Now, Decrypt Later) 공격입니다. 이름 그대로 공격자가 지금 트래픽을 수집해 두었다가 나중에 해독하는 공격이며 세 단계로 진행됩니다.&lt;/p&gt;
-        &lt;ol dir=&quot;auto&quot;&gt;
-        &lt;li&gt;&lt;strong&gt;수집&lt;/strong&gt;: 공격자가 인터넷 구간에서 암호화된 트래픽을 그대로 복사해 저장합니다. 당장은 복호화할 수 없어도 저장 비용이 낮아 장기간 보관하는 데 부담이 거의 없습니다.&lt;/li&gt;
-        &lt;li&gt;&lt;strong&gt;키 복구&lt;/strong&gt;: Q-day 이후 저장해 둔 키 교환 메시지의 공개키에서 쇼어 알고리즘으로 개인키를 계산해 해당 연결의 세션 키를 복구합니다.&lt;/li&gt;
-        &lt;li&gt;&lt;strong&gt;해독&lt;/strong&gt;: 복구한 세션 키로 함께 저장해 둔 본문을 복호화합니다. 로그인 정보, 결제 기록, 개인 메시지가 수년 뒤에 노출될 수 있습니다.&lt;/li&gt;
-        &lt;/ol&gt;
-        &lt;p dir=&quot;auto&quot;&gt;반대로 키 교환에 양자내성암호인 ML-KEM을 적용하면 공격자가 Q-day 이후에 양자컴퓨터를 확보해도 현재 알려진 방법으로는 저장해 둔 트래픽을 복호화할 수 없습니다. 다만 보호되는 것은 키 교환 방식을 전환한 뒤에 맺은 연결부터입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig1-hndl.png&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig1-hndl.png&quot; alt=&quot;Q-day 이후 기존 암호만 사용한 연결은 해독되고 양자내성암호를 사용한 연결은 보호되는 HNDL 공격 흐름&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;HNDL 공격 흐름&lt;/span&gt;&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot; id=&quot;새로-더해진-이유--ai-연구와-잇따른-전환-권고&quot;&gt;새로 더해진 이유 — AI 연구와 잇따른 전환 권고&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;2026년 11월 말부터 암호 분야에서는 기존 공개키 암호의 안전성을 둘러싼 논쟁이 이어지고 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;AI 기업이 RSA 암호를 해독했다는 확인되지 않은 소문이 퍼졌고 AI가 오랜 수학 난제를 해결했다는 소식이 겹치면서 우려가 커졌습니다. 소문과 달리 Anthropic이 논문에서 공개한 것은 Module-LWE 같은 격자 문제(lattice problem)를 푸는 양자 알고리즘에 관한 이론 연구였습니다. ML-KEM이 바로 Module-LWE에 기반을 둔 양자내성암호 표준입니다. 하지만 Anthropic은 이 양자 알고리즘이 현재 사용되는 파라미터에서는 실용적이지 않다고 직접 밝혔고 기존 공격보다 오히려 느리다는 &lt;a href=&quot;https://blog.cloudflare.com/pq-is-still-safe/&quot; rel=&quot;nofollow&quot;&gt;분석&lt;/a&gt;도 곧 뒤따랐습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;그런데 같은 주에 미국 정부와 빅테크가 전환을 서두르자는 발표를 잇달아 냈습니다. NSA(미국 국가안보국)는 12월 2일 국가안보 시스템의 양자내성암호 전환을 즉시 앞당기라고 &lt;a href=&quot;https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/&quot; rel=&quot;nofollow&quot;&gt;권고&lt;/a&gt;했습니다. AI 기업들이 알려 온 발견이 양자컴퓨터와 더불어 민감한 정보를 지키는 암호 체계에 중대한 위협이 되며, 공격자들이 암호화된 정보를 이미 수집하고 있다는 것입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이날 미국 정부는 ONCD(미국 국가사이버국장실), NSA, CISA(미국 사이버보안인프라보안국)가 함께 낸 &lt;a href=&quot;https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities&quot; rel=&quot;nofollow&quot;&gt;공동 성명&lt;/a&gt;에서 AI를 초지능(super intelligence, SI)이라고 불렀습니다. 최신 AI 모델이 수학의 미해결 난제 일부를 해결하는 능력을 보였고 이 능력이 암호 체계에 실질적인 영향을 미친다는 것입니다. Amazon, Anthropic, Apple, Cloudflare, Google, Meta, Microsoft, OpenAI, Oracle 등 빅테크 9곳도 미국 정부의 전환 지침을 지지하는 &lt;a href=&quot;https://openai.com/index/joint-statement-post-quantum-cryptography/&quot; rel=&quot;nofollow&quot;&gt;공동 성명&lt;/a&gt;을 냈습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;12월 5일에는 OpenAI와 Anthropic이 &lt;a href=&quot;https://openai.com/index/joint-statement-recent-advances-cryptography/&quot; rel=&quot;nofollow&quot;&gt;별도의 공동 성명&lt;/a&gt;을 냈습니다. 두 회사는 출시하지 않은 모델의 능력을 시험하던 중 인터넷에서 사용되는 일부 암호의 수학적 구조에 내재한 약점을 각각 발견해 미국 정부에 알렸다고 밝혔고, 자사 시스템의 전환 시점도 2027년 상반기로 앞당겼습니다. 구체적인 방법과 발견 시점은 공개하지 않겠다고 했습니다. 그래서 어떤 암호가 어느 정도 취약해졌는지는 알 수 없습니다. NSA 권고문의 표현을 근거로 P-256과 Curve25519(X25519) 같은 256비트 타원곡선이 취약해졌을 것으로 추정하는 &lt;a href=&quot;https://words.filippo.io/nsa-advisory/&quot; rel=&quot;nofollow&quot;&gt;암호학자&lt;/a&gt;도 있지만 공개된 근거로 확인된 바는 없습니다. 다만 두 회사는 이번 약점이 수학 원리가 다른 NIST의 양자내성암호 표준(ML-KEM, ML-DSA 등)에는 해당하지 않으며 앞서 말한 격자 문제 연구와도 무관하다고 밝혔습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;NSA에서 사이버보안 부문을 이끌었던 롭 조이스(Rob Joyce)는 &quot;RSA가 해독된 것은 아니다&quot;라며 이번 경고를 &quot;전략적인 소집령이지 전술적인 비상사태가 아니다&quot;라고 규정했습니다. 미국 정부도 12월 2일 공동 성명에서 당장 광범위한 위협은 아니라고 평가하면서도 디지털 인프라의 조속한 전환을 촉구했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;결국 AI라는 위협이 새로 더해졌을 뿐 양자내성암호로 전환해야 한다는 방향은 그대로입니다. 달라진 것은 전환 시점이 앞당겨졌다는 점입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;2026년 12월 초까지 나온 양자내성암호 관련 성명과 발표를 정리하면 다음과 같습니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;일시&lt;/th&gt;
-        &lt;th&gt;발표 주체&lt;/th&gt;
-        &lt;th&gt;상세 내용&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;11월 30일&lt;/td&gt;
-        &lt;td&gt;Anthropic&lt;/td&gt;
-        &lt;td&gt;격자 문제에 관한 &lt;a href=&quot;https://github.com/anthropics/formal-math/tree/main/lattices&quot; rel=&quot;nofollow&quot;&gt;논문 4편&lt;/a&gt; 공개. 첫 논문이 Module-LWE 같은 격자 문제를 푸는 양자 알고리즘을 제시&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;12월 2일&lt;/td&gt;
-        &lt;td&gt;NSA&lt;/td&gt;
-        &lt;td&gt;국가안보 시스템의 소유자, 운영자, 공급업체에 양자내성암호 전환을 즉시 앞당기라고 &lt;a href=&quot;https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/&quot; rel=&quot;nofollow&quot;&gt;권고&lt;/a&gt;&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;12월 2일&lt;/td&gt;
-        &lt;td&gt;ONCD, NSA, CISA&lt;/td&gt;
-        &lt;td&gt;&lt;a href=&quot;https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities&quot; rel=&quot;nofollow&quot;&gt;공동 성명&lt;/a&gt;: AI 기업들이 일부 암호의 안전성에 영향을 주는 발견을 알려 왔으며 당장의 광범위한 위협은 아니지만 디지털 인프라의 조속한 전환이 필요함&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;12월 2일&lt;/td&gt;
-        &lt;td&gt;NCSC(영국 국가사이버보안센터)&lt;/td&gt;
-        &lt;td&gt;&lt;a href=&quot;https://www.ncsc.gov.uk/news/ncsc-advises-urgent-action-on-migration-to-post-quantum-cryptography&quot; rel=&quot;nofollow&quot;&gt;성명&lt;/a&gt;: NSA 권고에 맞춰 기존 전환 일정을 재확인. 즉시 취할 수 있는 조치로 TLS의 양자내성암호 적용과 클라우드 사업자의 양자내성암호 계획 확인을 제시&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;12월 2일&lt;/td&gt;
-        &lt;td&gt;Amazon, Anthropic, Apple, Cloudflare, Google, Meta, Microsoft, OpenAI, Oracle&lt;/td&gt;
-        &lt;td&gt;&lt;a href=&quot;https://openai.com/index/joint-statement-post-quantum-cryptography/&quot; rel=&quot;nofollow&quot;&gt;공동 성명&lt;/a&gt;: NIST의 양자내성암호 표준으로 최대한 신속히 전환하라는 미국 정부 지침을 강력히 지지&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;12월 3일&lt;/td&gt;
-        &lt;td&gt;Cloudflare&lt;/td&gt;
-        &lt;td&gt;전사 양자내성암호 전환 목표를 2029년에서 2027년으로 앞당긴다고 &lt;a href=&quot;https://blog.cloudflare.com/project-quantum-leap/&quot; rel=&quot;nofollow&quot;&gt;발표&lt;/a&gt;&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;12월 3일&lt;/td&gt;
-        &lt;td&gt;Google&lt;/td&gt;
-        &lt;td&gt;2027년 3월 15일부터 Chrome Root Store에 등록된 루트 인증서로 이어지는 인증서 체인에서 ECDSA P-256을 사용하는 인증기관의 키를 신뢰하지 않을 계획이라고 &lt;a href=&quot;https://blog.google/security/keeping-https-connections-safe-in-chrome/&quot; rel=&quot;nofollow&quot;&gt;발표&lt;/a&gt;. 로컬에서 신뢰하도록 설정한 사설 PKI(공개키 기반 구조)는 적용 대상에서 제외&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;12월 3일&lt;/td&gt;
-        &lt;td&gt;NIST&lt;/td&gt;
-        &lt;td&gt;&lt;a href=&quot;https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security&quot; rel=&quot;nofollow&quot;&gt;성명&lt;/a&gt;: Anthropic 연구를 검토한 뒤에도 양자내성암호 표준의 안전성을 신뢰하며 양자 취약 암호의 사용 중단 일정을 더 앞당긴 개정안을 곧 발표하겠다고 밝힘&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;12월 5일&lt;/td&gt;
-        &lt;td&gt;OpenAI, Anthropic&lt;/td&gt;
-        &lt;td&gt;&lt;a href=&quot;https://openai.com/index/joint-statement-recent-advances-cryptography/&quot; rel=&quot;nofollow&quot;&gt;공동 성명&lt;/a&gt;: 출시 전 모델을 시험하던 중 인터넷에서 사용되는 일부 암호의 수학적 약점을 각각 발견해 미국 정부에 알림. 이 약점이 NIST의 양자내성암호 표준에는 해당하지 않는다고 밝히며 자사 시스템의 전환을 2027년 상반기로 앞당김&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;h3 dir=&quot;auto&quot; id=&quot;계속-앞당겨지는-국내외-전환-기한&quot;&gt;계속 앞당겨지는 국내외 전환 기한&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;NIST가 2024년 8월 ML-KEM, ML-DSA, SLH-DSA를 표준으로 확정한 뒤 이를 적용하기 위한 지침과 기한이 순차적으로 마련되고 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;미국 정부는 2026년 6월 &lt;a href=&quot;https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks&quot; rel=&quot;nofollow&quot;&gt;행정명령 14412&lt;/a&gt;로 연방 기관 중요 시스템의 키 교환은 2030년 말까지, 전자서명은 2031년 말까지 전환하도록 정했습니다. 이행 지침인 예산관리국(OMB)의 &lt;a href=&quot;https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf&quot; rel=&quot;nofollow&quot;&gt;M-26-15&lt;/a&gt;는 각 기관이 120일 안에 전환 계획을 제출하고 2030년 말까지 양자 위험을 최대한 완화하도록 했습니다. NIST는 2026년 10월 &lt;a href=&quot;https://csrc.nist.gov/pubs/ir/8547/final&quot; rel=&quot;nofollow&quot;&gt;IR 8547&lt;/a&gt; 최종본에서 RSA와 ECC 같은 양자 취약 공개키 암호를 2030년 이후 비권장(deprecated), 2035년 이후 사용 금지로 정했습니다. 미국 정부는 12월 공동 성명에서 AI의 발전에 맞춰 전환을 가속하고 있다고 밝혔고, NIST도 12월 3일 사용 중단 일정을 더 앞당긴 개정안을 곧 내놓겠다고 예고했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;NCSC는 12월 2일 &lt;a href=&quot;https://www.ncsc.gov.uk/news/ncsc-advises-urgent-action-on-migration-to-post-quantum-cryptography&quot; rel=&quot;nofollow&quot;&gt;성명&lt;/a&gt;에서 가치가 높은 데이터나 핵심 시스템을 다루는 조직은 가장 우선순위가 높은 조치를 2031년 1월 1일까지 마쳐야 한다는 기존 일정을 재확인했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;국내에서는 국가정보원(국정원), 국가보안기술연구소, 한국인터넷진흥원이 2025년 12월 &lt;a href=&quot;https://www.ncsc.go.kr/ko/main/PageLink.html?token=MDEyMzQ1Njc4OWFiY2RlZrBvBnCd4cC_Aqu-HrYk1bggl92j52iiEKC6MeRpbdR99hekw1dn45EjcBXqmojIchxt1vDDdDlyqCrkOff-V2MxHnk0cJ9ns0E1uYgPSImO&quot; rel=&quot;nofollow&quot;&gt;암호모듈 구현안내서&lt;/a&gt;를 개정했습니다. 개정판에는 암호모듈 검증제도(KCMVP)에서 기존 검증대상 알고리즘과 양자내성암호를 결합하는 &lt;a href=&quot;https://www.ncsc.go.kr/ko/main/PageLink.html?token=MDEyMzQ1Njc4OWFiY2RlZrBvBnCd4cC_Aqu-HrYk1bggl92j52iiEKC6MeRpbdR99hekw1dn45EjcBXqmojIcoWh8ywoE7BWLz9FwZWvhFDv-HMw9XLXG0k1DtZ5Oknn&quot; rel=&quot;nofollow&quot;&gt;하이브리드 방식의 검증 기준&lt;/a&gt;을 명시했습니다. 국정원은 2026년 9월 &lt;a href=&quot;https://www.ncsc.go.kr/ko/main/PageLink.html?token=MDEyMzQ1Njc4OWFiY2RlZrBvBnCd4cC_Aqu-HrYk1bjY5ceD7POZ8O6txZr6KvMeZJhRV8iq7IvhLELla-3OsbsNHB7kv4F1xQZdO5h8TljYDwsJs4Rw-xrvJJfRBtvp&quot; rel=&quot;nofollow&quot;&gt;KCMVP 검증대상 양자내성암호 후보 7종과 추진 일정&lt;/a&gt;을 발표했습니다. KEM(키 캡슐화 메커니즘)은 2027년 1월에 검증대상을 선정하고 2028년 1월에 검증을 시작할 예정입니다. 2029년 1월부터는 공개키 암호 기능이 있는 모든 암호모듈에 선정된 KEM을 탑재하도록 의무화할 계획입니다. 정부는 관계부처 합동 회의를 거쳐 국가 기밀 보호와 기반시설 운영 등에 쓰이는 &lt;a href=&quot;https://www.nis.go.kr/CM/1_4/view.do?seq=433&quot; rel=&quot;nofollow&quot;&gt;중요 시스템의 암호체계 전환 목표를 2035년에서 2031년으로 앞당겼습니다&lt;/a&gt;. 국정원과 국가보안기술연구소는 2026년 11월 &lt;a href=&quot;https://www.ncsc.go.kr/ko/main/PageLink.html?token=MDEyMzQ1Njc4OWFiY2RlZrBvBnCd4cC_Aqu-HrYk1bjY5ceD7POZ8O6txZr6KvMeZJhRV8iq7IvhLELla-3OsW6ATdq3LPzRzm-3u9Wo0RZJVfuVt9d7MnyCj8C7WjxO&quot; rel=&quot;nofollow&quot;&gt;&quot;암호 안전성 기준&quot;과 &quot;양자내성암호 전환 가이드북&quot; 초안&lt;/a&gt;도 공개했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;네이버는 앞에서 말한 대로 양자내성암호 키 교환 적용을 일찍 마쳤고, 앞으로 다가올 국내외 규제와 규격 논의에도 계속 참여하며 이를 선도하고 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;최근 1년 동안의 제도 변화와 앞으로의 주요 기한은 아래 그림에 정리했습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig4-timeline.png&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig4-timeline.png&quot; alt=&quot;네이버, 표준과 기업, 미국과 영국 정부, 국내 제도의 2026~2035년 양자내성암호 관련 일정&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;양자내성암호 관련 국내외 일정&lt;/span&gt;&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot; id=&quot;네이버의-대응-과정&quot;&gt;네이버의 대응 과정&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;네이버가 적용한 X25519MLKEM768은 기존 X25519에 양자내성암호 ML-KEM을 더한 하이브리드 방식입니다. 먼저 양자내성암호가 기존 공개키 암호와 무엇이 다른지, ML-KEM은 어떻게 키를 교환하고 왜 X25519와 함께 쓰는지 살펴봅니다. 이어서 서버 측인 nFront에 적용한 과정과 클라이언트 측의 지원 현황을 정리합니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot; id=&quot;기존-공개키-암호와-다른-점--격자-기반-암호&quot;&gt;기존 공개키 암호와 다른 점 — 격자 기반 암호&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이름 때문에 오해하기 쉽지만 양자내성암호는 양자컴퓨터에서 실행하는 암호가 아니라 &apos;양자컴퓨터를 이용한 공격에 내성이 있는 암호&apos;를 말합니다. 기존 서버와 단말에서 그대로 동작하며 양자컴퓨터로도 효율적으로 푸는 방법이 알려지지 않은 수학 문제에 기반을 둡니다. 광자의 양자 상태로 키를 분배하는 양자키분배(QKD)와도 다른 기술입니다. 전용 장비나 광 회선이 필요 없고 소프트웨어 갱신만으로 적용할 수 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;앞에서 본 것처럼 쇼어 알고리즘은 소인수분해와 이산로그 문제에 내재한 주기 구조를 이용합니다. 양자내성암호는 이러한 구조가 알려지지 않은 문제를 사용합니다. NIST가 표준으로 정한 ML-KEM과 ML-DSA는 그중 격자 문제에 기반을 둡니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;격자 문제는 &apos;오차를 섞은 연립방정식&apos;으로 이해할 수 있습니다. 비밀 값이 x = 2, y = 3이라고 가정합니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;식&lt;/th&gt;
-        &lt;th&gt;오차가 없는 경우&lt;/th&gt;
-        &lt;th&gt;작은 오차를 더한 경우&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;식 1&lt;/td&gt;
-        &lt;td&gt;3x + 5y = 21&lt;/td&gt;
-        &lt;td&gt;3x + 5y = 22&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;식 2&lt;/td&gt;
-        &lt;td&gt;4x + y = 11&lt;/td&gt;
-        &lt;td&gt;4x + y = 10&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;p dir=&quot;auto&quot;&gt;오차가 없으면 소거법으로 x와 y를 바로 구할 수 있습니다. 식마다 크기 1 정도의 작은 오차를 더하고 오차는 공개하지 않은 채 결과만 공개하면 같은 방법으로는 정수 해가 나오지 않습니다. 이 경우 각 식에 더해진 오차까지 함께 찾아야 합니다. 미지수가 두 개라면 가능한 오차 값을 몇 번 넣어 보는 것만으로 풀 수 있습니다. 하지만 실제 암호처럼 미지수가 수백 개이고 모든 계산 결과를 정해진 수로 나눈 나머지만 남기면, 현재 알려진 어떤 방법으로도 현실적인 시간 안에 풀 수 없습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이렇게 오차를 섞은 방정식에서 비밀 값을 찾는 문제를 &apos;LWE(Learning with Errors)&apos;라고 부릅니다. LWE는 점이 규칙적으로 늘어선 고차원 격자에서 주어진 점과 가장 가까운 격자점을 찾는 문제로 바꿔 표현할 수 있습니다. 그래서 이런 문제에 기반을 둔 암호를 &apos;격자 기반 암호&apos;라고 합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;ML-KEM의 ML은 Module-Lattice의 줄임말입니다. ML-KEM은 LWE에 대수적 구조를 더해 키 크기와 연산 속도를 개선한 변형인 Module-LWE에 기반을 둡니다. 앞에서 본 Anthropic 논문도 이 문제를 겨냥했지만 논문의 알고리즘은 현재 사용되는 파라미터에서 기존 공격보다 느려 ML-KEM의 안전성에는 영향이 없다고 분석됐습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;격자 기반 암호는 1990년대 중반부터 연구돼 왔습니다. 30년 가까운 연구에서도 실제 사용하는 파라미터 규모의 격자 문제를 현실적인 시간 안에 푸는 알고리즘은 기존 컴퓨터와 양자컴퓨터 어느 쪽에서도 발견되지 않았습니다. 그래도 NIST는 격자라는 한 가지 수학 문제에만 의존하지 않도록 해시 함수 기반 전자서명 SLH-DSA도 함께 표준으로 정했습니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot; id=&quot;ml-kem과-하이브리드-키-교환&quot;&gt;ML-KEM과 하이브리드 키 교환&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;TLS 1.3에서는 클라이언트가 지원하는 키 교환 방식을 제안하고 서버가 그중 하나를 골라 연결합니다. 현재 널리 사용되는 방식은 X25519입니다. X25519는 ECC의 하나로, Curve25519라는 곡선에서 타원곡선 Diffie-Hellman(ECDH) 키 교환을 수행합니다. 양쪽이 각자 개인키를 생성하고 그에 대응하는 공개키만 교환한 뒤 동일한 공유 비밀을 계산합니다. 공개키가 32바이트로 작고 연산이 빠르지만, 안전성이 타원곡선 이산로그 문제에 기반을 두므로 Q-day 이후에는 쇼어 알고리즘으로 해독될 수 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;ML-KEM은 KEM이라는 다른 방식을 사용합니다. 공개키를 서로 교환하는 대신, 한쪽이 만든 비밀 값을 상대의 공개키로 감싸 보내는 방식입니다. 자물쇠와 상자에 비유하면 동작은 다음과 같습니다. 괄호 안의 크기는 TLS 1.3에서 기본으로 쓰는 ML-KEM-768 기준입니다.&lt;/p&gt;
-        &lt;ol dir=&quot;auto&quot;&gt;
-        &lt;li&gt;&lt;strong&gt;키 생성&lt;/strong&gt;: 클라이언트가 연결마다 새 키 쌍을 생성합니다. 공개키는 누구나 잠글 수 있는 열린 자물쇠에, 개인키는 그 자물쇠를 여는 열쇠에 해당합니다. 클라이언트는 열린 자물쇠(1,184바이트)를 서버에 전송합니다.&lt;/li&gt;
-        &lt;li&gt;&lt;strong&gt;캡슐화(encapsulation)&lt;/strong&gt;: 서버는 난수를 하나 생성해 상자에 넣고 받은 자물쇠로 잠가 돌려보냅니다. 이 잠긴 상자가 암호문(1,088바이트)입니다.&lt;/li&gt;
-        &lt;li&gt;&lt;strong&gt;역캡슐화(decapsulation)&lt;/strong&gt;: 클라이언트는 열쇠로 상자를 열어 같은 값을 얻습니다. 양쪽은 이 값에서 동일한 32바이트 공유 비밀을 유도해 세션 키 생성에 사용합니다.&lt;/li&gt;
-        &lt;/ol&gt;
-        &lt;p dir=&quot;auto&quot;&gt;TLS 1.3에서는 ClientHello와 ServerHello의 &lt;code class=&quot;notranslate&quot;&gt;key_share&lt;/code&gt; 확장에 각각 열린 자물쇠와 잠긴 상자를 담습니다. 첫 ClientHello에 서버가 선택한 키 교환 방식의 값이 있으면 추가 왕복이 필요 없습니다. 클라이언트가 해당 방식을 지원한다고 알렸지만 키 교환 값을 보내지 않은 경우에는 서버가 HelloRetryRequest로 그 값을 요청하므로 왕복이 한 번 늘어납니다. 또한 ML-KEM 키 쌍은 클라이언트가 연결마다 새로 생성하고 폐기하는 임시(ephemeral) 키이고 서버 인증서의 키는 서명에만 사용됩니다. 따라서 서버 인증서의 개인키가 이후에 유출되더라도 과거 연결을 복호화할 수 없는 성질(forward secrecy)도 유지됩니다. TLS 1.3에서 기본으로 쓰는 ML-KEM-768은 NIST가 정한 보안강도 3, 즉 AES-192에 준하는 수준에 해당합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;네이버가 사용하는 X25519MLKEM768은 ML-KEM-768과 X25519를 하나의 키 교환 메시지에 함께 담아 사용하는 하이브리드 방식입니다. 양쪽은 ML-KEM과 X25519에서 각각 얻은 비밀을 이어 붙인 값에서 세션 키를 유도합니다. 따라서 둘 중 하나만 해독해서는 세션 키를 계산할 수 없습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig2-key-exchange.png&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig2-key-exchange.png&quot; alt=&quot;클라이언트와 서버가 ClientHello와 ServerHello로 ML-KEM과 X25519 값을 주고받아 세션 키를 유도하는 X25519MLKEM768 키 교환 흐름&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;X25519MLKEM768 키 교환 흐름&lt;/span&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;ML-KEM을 단독으로 사용하지 않고 X25519를 함께 유지하는 이유는 격자 문제가 오래 연구됐어도 ML-KEM이라는 알고리즘과 그 구현이 실제로 사용된 기간은 아직 짧기 때문입니다. 실제로 NIST가 2016년부터 진행한 양자내성암호 공모에서 4라운드까지 진출한 키 교환 후보인 SIKE는 2022년 7월 &lt;a href=&quot;https://eprint.iacr.org/2022/975&quot; rel=&quot;nofollow&quot;&gt;해독됐습니다&lt;/a&gt;. 격자와는 다른 문제에 기반을 둔 SIKE는 양자컴퓨터가 아닌 기존 컴퓨터의 코어 하나로 약 한 시간 만에 풀렸고(가장 낮은 보안 수준 기준), 이 시간은 이후 약 10분으로 줄었습니다. 하이브리드 방식으로 통신하면 ML-KEM에서 이런 약점이 발견되더라도 X25519가 세션 키를 보호하고, 반대로 X25519가 약해지더라도 ML-KEM이 보호합니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot; id=&quot;서버-측--nfront의-키-교환-전환&quot;&gt;서버 측 — nFront의 키 교환 전환&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;네이버는 양자내성암호를 서비스마다 따로 적용하지 않고 공통 플랫폼 nFront 한 곳에 적용했습니다. nFront의 구성과 전환 과정, 성능 영향을 차례로 살펴봅니다.&lt;/p&gt;
-        &lt;h4 dir=&quot;auto&quot; id=&quot;통합-플랫폼으로-확보한-암호-민첩성&quot;&gt;통합 플랫폼으로 확보한 암호 민첩성&lt;/h4&gt;
-        &lt;p dir=&quot;auto&quot;&gt;nFront는 네이버 서비스로 들어오는 HTTPS 연결을 받아 TLS를 처리하는 공통 플랫폼입니다. 브라우저와 앱의 TLS 연결은 nFront에서 끝나고 각 서비스 서버는 nFront를 거쳐 요청을 받습니다. 이렇게 TLS를 대신 처리하는 곳을 &apos;TLS 종료(termination) 지점&apos;이라고 부릅니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;TLS 종료 지점인 nFront에서 키 교환 방식을 바꾸면 성격이 서로 다른 여러 서비스가 각자 변경할 필요 없이 인터넷 구간에서 동일한 수준의 보호를 받습니다. 이후 알고리즘을 다시 교체해야 할 때도 한 곳만 변경하면 됩니다. 이처럼 시스템을 크게 바꾸지 않고 암호 알고리즘을 빠르게 교체할 수 있는 성질을 &apos;암호 민첩성(crypto agility)&apos;이라고 합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;a target=&quot;_blank&quot; rel=&quot;noopener noreferrer&quot; href=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig3-nfront.png&quot;&gt;&lt;img src=&quot;https://d2-serving.pstatic.net/v1/images?objectPath=d2%2FEDITOR%2F2026%2Fhelloworld-202612-%EC%9E%A5%EB%8F%99%EC%9B%90%2Ffiles%2Fpqc-d2-fig3-nfront.png&quot; alt=&quot;브라우저와 앱의 HTTPS 연결을 nFront가 받아 TLS를 처리한 뒤 네이버 서비스로 전달하는 구성&quot; style=&quot;max-width: 100%;&quot;&gt;&lt;/a&gt;&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;&lt;span class=&quot;caption&quot;&gt;nFront 구성&lt;/span&gt;&lt;/p&gt;
-        &lt;h4 dir=&quot;auto&quot; id=&quot;키-교환-그룹-선택과-단계적-적용&quot;&gt;키 교환 그룹 선택과 단계적 적용&lt;/h4&gt;
-        &lt;p dir=&quot;auto&quot;&gt;키 교환 방식과 암호 라이브러리는 다음과 같이 결정했습니다.&lt;/p&gt;
-        &lt;ul dir=&quot;auto&quot;&gt;
-        &lt;li&gt;&lt;strong&gt;키 교환 방식&lt;/strong&gt;: 앞에서 설명한 하이브리드 그룹 &lt;code class=&quot;notranslate&quot;&gt;X25519MLKEM768&lt;/code&gt;을 선택했습니다. TLS에서는 키 교환 방식을 &apos;그룹(named group)&apos;이라고 합니다. 주요 브라우저가 이미 기본으로 제안하는 그룹이어서 별도의 호환성 작업이 필요하지 않았습니다. 현재는 IANA 등록부에서 권장(Recommended) 표시가 붙은 유일한 하이브리드 그룹이기도 합니다.&lt;/li&gt;
-        &lt;li&gt;&lt;strong&gt;암호 라이브러리&lt;/strong&gt;: OpenSSL 3.5와 oqs-provider로 시작해 여러 구현체를 비교한 뒤 AWS-LC 기반 표준 구현을 선정했습니다. 이를 직접 빌드해 nFront에 통합했습니다.&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;p dir=&quot;auto&quot;&gt;동향 조사부터 운영 적용까지의 과정을 시기별로 보면 다음과 같습니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;시기&lt;/th&gt;
-        &lt;th&gt;주요 작업&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;2024년 5월&lt;/td&gt;
-        &lt;td&gt;양자내성암호 표준과 생태계의 안정화 동향 조사&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;2025년 9월&lt;/td&gt;
-        &lt;td&gt;OpenSSL 3.5와 oqs-provider로 X25519MLKEM768 키 교환 PoC 구현&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;2025년 4분기&lt;/td&gt;
-        &lt;td&gt;라이브러리 비교와 성능 시험, AWS-LC 기반 표준 구현 선정 및 빌드&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;2025년 12월&lt;/td&gt;
-        &lt;td&gt;개발 환경과 스테이징 환경에 적용&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;2026년 1월&lt;/td&gt;
-        &lt;td&gt;운영 환경에 단계적으로 적용, 장애 0건&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;p dir=&quot;auto&quot;&gt;전환 과정에서는 검증된 표준 구현을 사용하고, 대규모 트래픽에서도 성능을 유지하며, 기존 클라이언트에 영향을 주지 않는다는 원칙을 따랐습니다. 적용은 개발 환경, 스테이징 환경, 운영 환경 순서로 단계적으로 진행했고 단계마다 핸드셰이크 지연과 오류율을 모니터링했습니다. nFront는 요청마다 협상된 키 교환 그룹을 액세스 로그에 기록하므로 서비스별 양자내성암호 사용 비율도 확인할 수 있습니다. 이상이 확인되면 기존 X25519 키 교환으로 즉시 롤백할 수 있도록 준비했습니다.&lt;/p&gt;
-        &lt;h4 dir=&quot;auto&quot; id=&quot;성능과-호환성-영향&quot;&gt;성능과 호환성 영향&lt;/h4&gt;
-        &lt;p dir=&quot;auto&quot;&gt;양자내성암호 적용에 따른 서버와 사용자의 비용 증가는 크지 않았습니다. 사내 성능 시험과 외부 회선 측정, 운영 기록을 종합해 기존 X25519 키 교환과 비교한 결과는 아래 표와 같습니다. 표의 처리량은 신규 연결만 측정한 값이며 연결을 재사용하는 실제 트래픽에서는 영향이 이보다 작습니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;항목&lt;/th&gt;
-        &lt;th&gt;결과&lt;/th&gt;
-        &lt;th&gt;측정 조건&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;서버의 신규 연결 지연&lt;/td&gt;
-        &lt;td&gt;0.19~0.86ms 증가&lt;/td&gt;
-        &lt;td&gt;병렬 스레드 1~100개&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;서버의 신규 연결 처리량&lt;/td&gt;
-        &lt;td&gt;약 10%(7.7~11.8%) 감소&lt;/td&gt;
-        &lt;td&gt;병렬 스레드 1~100개&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;클라이언트 측 핸드셰이크 시간&lt;/td&gt;
-        &lt;td&gt;약 1.4ms 증가&lt;/td&gt;
-        &lt;td&gt;100회 측정, 95% 신뢰구간 1.2~1.7ms&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;양쪽이 주고받는 키 교환 값의 합계&lt;/td&gt;
-        &lt;td&gt;2,272바이트 증가&lt;/td&gt;
-        &lt;td&gt;클라이언트의 ML-KEM 공개키 1,184바이트와 서버의 암호문 1,088바이트&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;장애&lt;/td&gt;
-        &lt;td&gt;0건&lt;/td&gt;
-        &lt;td&gt;운영 환경 전환 기간&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;p dir=&quot;auto&quot;&gt;X25519 대신 X25519MLKEM768을 선택하면 클라이언트가 보내는 키 교환 값은 1,184바이트, 서버가 보내는 값은 1,088바이트 늘어납니다. 두 값을 합친 증가분은 2,272바이트로 웹 페이지 하나의 크기에 비하면 작습니다. 다만 클라이언트의 첫 메시지인 ClientHello는 1,184바이트의 공개키가 더해지면서 단일 패킷(이더넷 MTU 1,500바이트 기준)에 담기지 않아 두 개로 분할되는 경우가 많습니다. TCP는 분할된 데이터를 재조립하도록 설계돼 있습니다. 그런데 일부 서버와 방화벽 같은 중간 장비(middlebox)는 ClientHello가 단일 패킷으로 도착한다고 가정하고 만들어져, 분할된 ClientHello를 받으면 연결을 끊습니다. 이 문제는 Chrome이 양자내성암호 키 교환을 시험 적용한 2023년부터 보고됐습니다. 따라서 양자내성암호를 적용할 때는 서버뿐 아니라 앞단의 네트워크 장비도 함께 점검해야 합니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot; id=&quot;클라이언트-측--브라우저와-앱의-지원-현황&quot;&gt;클라이언트 측 — 브라우저와 앱의 지원 현황&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;양자내성암호가 적용되려면 클라이언트도 이를 지원해야 합니다. 서버는 클라이언트가 제안한 그룹 가운데에서만 선택할 수 있습니다. nFront는 클라이언트가 X25519MLKEM768을 제안하면 이 그룹을 우선 선택하고, 제안하지 않으면 양쪽이 지원하는 기존 방식으로 연결합니다. 클라이언트가 이 그룹을 지원하더라도 설정에 따라 실제 연결에서는 제안하지 않는 경우도 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;2026년 11월 기준 네이버로 들어오는 TLS 1.3 요청의 63~68%가 X25519MLKEM768을 사용하고 있고, 나머지는 클라이언트가 이 그룹을 제안하지 않은 요청입니다. 주요 브라우저는 대부분 지원하지만 앱은 사용하는 네트워크 스택에 따라 지원 여부가 다릅니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;클라이언트&lt;/th&gt;
-        &lt;th&gt;X25519MLKEM768 기본 지원&lt;/th&gt;
-        &lt;th&gt;비고&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;데스크톱 Chrome, Edge, Firefox&lt;/td&gt;
-        &lt;td&gt;지원&lt;/td&gt;
-        &lt;td&gt;2024년부터&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;Android Chrome&lt;/td&gt;
-        &lt;td&gt;지원&lt;/td&gt;
-        &lt;td&gt;-&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;Safari와 iOS·macOS 기본 네트워크 스택을 사용하는 앱&lt;/td&gt;
-        &lt;td&gt;iOS 26, macOS 26부터 지원&lt;/td&gt;
-        &lt;td&gt;iOS 18, macOS 15 이하는 OS 업데이트 필요&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;Android 기본 TLS 스택을 사용하는 앱&lt;/td&gt;
-        &lt;td&gt;미지원&lt;/td&gt;
-        &lt;td&gt;Android 17은 앱에서 직접 활성화하면 사용 가능(2026년 12월 기준)&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;Cronet이나 Conscrypt 2.7.0 이상을 함께 배포하는 앱&lt;/td&gt;
-        &lt;td&gt;지원&lt;/td&gt;
-        &lt;td&gt;앱이 라이브러리를 직접 포함&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;p dir=&quot;auto&quot;&gt;기본 네트워크 스택이 지원하지 않는 환경에서 앱이 양자내성암호로 연결하는 방법은 두 가지입니다. X25519MLKEM768을 지원하는 네트워크 라이브러리를 앱에 포함하거나, OS가 지원하지만 기본값에서 제외한 경우 앱에서 이 그룹을 직접 활성화하는 것입니다. 둘 다 어렵다면 OS의 기본값이 바뀌기를 기다려야 합니다. 네이버페이의 오프라인 결제 단말 Npay Connect는 첫 번째 방법으로, 단말 앱의 네트워크 라이브러리를 교체해 양자내성암호를 지원합니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot; id=&quot;네이버의-다음-목표&quot;&gt;네이버의 다음 목표&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;nFront의 키 교환 적용은 마쳤지만 양자내성암호로의 전환이 끝난 것은 아닙니다. 남은 과제는 인증서의 전자서명을 양자내성 알고리즘으로 바꾸는 일과 이를 둘러싼 규제와 규격 논의입니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot; id=&quot;인증서-전환--크기와-생태계라는-두-과제&quot;&gt;인증서 전환 — 크기와 생태계라는 두 과제&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;HTTPS 연결 한 번에도 여러 서명이 사용됩니다. 루트 인증기관은 중간 인증서에, 중간 인증기관은 서버 인증서에 서명합니다. TLS 1.3에서 서버는 인증서로 자신을 인증할 때 인증서의 공개키와 짝을 이루는 개인키로 핸드셰이크 내용에 서명합니다. 이 서명으로 서버가 해당 개인키를 보유하고 있음을 증명합니다. 사전 공유 키(PSK)로 세션을 재개할 때는 서버가 인증서와 핸드셰이크 서명을 보내지 않습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;NIST가 표준으로 정한 양자내성 전자서명 가운데 중심이 되는 알고리즘은 ML-DSA입니다. ML-DSA는 ML-KEM과 같은 계열의 격자 문제에 기반을 둡니다. 다만 서명과 공개키가 현재 쓰는 ECDSA보다 수십 배 크다는 제약이 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;SLH-DSA는 격자 문제를 사용하지 않고 SHA-256 같은 해시 함수만으로 구성한 전자서명 알고리즘입니다. 해시 함수의 안전성은 수십 년 동안 검증됐으므로, 격자 문제에서 예상하지 못한 약점이 발견되더라도 SLH-DSA가 대안이 될 수 있습니다. 다만 서명이 ML-DSA보다도 크고 생성 시간도 깁니다. 그래서 SLH-DSA는 인증서로 서버를 인증할 때마다 서명이 필요한 TLS 핸드셰이크보다는 펌웨어나 루트 인증서처럼 서명 빈도가 낮은 용도에 적합합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;현재 네이버의 서버 인증서는 주로 ECDSA를 사용합니다. 이 인증서를 양자내성 전자서명으로 전환하려면 두 가지 과제를 해결해야 합니다. 하나는 인증서의 크기가 커진다는 점입니다. 다른 하나는 인증기관과 브라우저 개발사의 협의체인 CA/Browser Forum이 정한 기본 요건(Baseline Requirements)이 아직 ML-DSA를 허용하지 않는다는 점입니다. 공개 웹사이트의 TLS 서버 인증서는 이 기본 요건을 지켜야 브라우저에서 신뢰받을 수 있습니다.&lt;/p&gt;
-        &lt;h4 dir=&quot;auto&quot; id=&quot;늘어나는-핸드셰이크-크기&quot;&gt;늘어나는 핸드셰이크 크기&lt;/h4&gt;
-        &lt;p dir=&quot;auto&quot;&gt;ML-DSA 가운데 가장 작은 파라미터인 ML-DSA-44도 서명 하나가 2,420바이트로, 약 70바이트인 ECDSA P-256 서명의 30배가 넘습니다. 자체 서명 인증서 한 장만 사용해 시험했을 때 클라이언트가 받는 핸드셰이크 데이터는 ECDSA에서 1,862바이트, ML-DSA-44에서 7,809바이트로 약 6KB 늘었습니다. 중간 인증서까지 포함되는 실제 인증서 체인에서는 차이가 더 커집니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;키 교환과 인증서에서 주고받는 값의 크기를 비교하면 다음과 같습니다. 키 교환 값과 인증서의 공개키는 하나에 1KB 정도 늘어나지만, 서명은 하나에 2KB 이상 늘어납니다. 핸드셰이크 한 번에 서명이 여러 개 들어가므로 인증서에서 늘어나는 크기가 훨씬 큽니다.&lt;/p&gt;
-        &lt;markdown-accessiblity-table&gt;&lt;table role=&quot;table&quot;&gt;
-        &lt;thead&gt;
-        &lt;tr&gt;
-        &lt;th&gt;항목&lt;/th&gt;
-        &lt;th&gt;현재&lt;/th&gt;
-        &lt;th&gt;양자내성암호&lt;/th&gt;
-        &lt;/tr&gt;
-        &lt;/thead&gt;
-        &lt;tbody&gt;
-        &lt;tr&gt;
-        &lt;td&gt;클라이언트의 키 교환 값&lt;/td&gt;
-        &lt;td&gt;X25519 32바이트&lt;/td&gt;
-        &lt;td&gt;X25519MLKEM768 1,216바이트&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;서버의 키 교환 값&lt;/td&gt;
-        &lt;td&gt;X25519 32바이트&lt;/td&gt;
-        &lt;td&gt;X25519MLKEM768 1,120바이트&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;인증서의 공개키&lt;/td&gt;
-        &lt;td&gt;ECDSA P-256 65바이트&lt;/td&gt;
-        &lt;td&gt;ML-DSA-44 1,312바이트&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;tr&gt;
-        &lt;td&gt;서명 1개&lt;/td&gt;
-        &lt;td&gt;ECDSA P-256 약 70바이트&lt;/td&gt;
-        &lt;td&gt;ML-DSA-44 2,420바이트, SLH-DSA 7,856바이트 이상&lt;/td&gt;
-        &lt;/tr&gt;
-        &lt;/tbody&gt;
-        &lt;/table&gt;&lt;/markdown-accessiblity-table&gt;
-        &lt;p dir=&quot;auto&quot;&gt;인증서가 커지면 TLS 핸드셰이크 성능에 다음과 같은 영향이 있을 것으로 예상합니다.&lt;/p&gt;
-        &lt;ul dir=&quot;auto&quot;&gt;
-        &lt;li&gt;&lt;strong&gt;TCP 초기 혼잡 윈도우 초과&lt;/strong&gt;: TCP는 연결 초기에 상대의 확인 응답(ACK)을 받기 전까지 보낼 수 있는 데이터를 &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc6928&quot; rel=&quot;nofollow&quot;&gt;초기 혼잡 윈도우&lt;/a&gt;(initial congestion window)로 제한합니다. 그 크기는 통상 10세그먼트(패킷 10개, 약 14.6KB)입니다. 일반적인 공개 웹 서버의 핸드셰이크에는 서명 5개(인증서 체인의 인증기관 서명 2개, 인증서 투명성(Certificate Transparency) 로그의 서명 2개, 서버의 핸드셰이크 서명 1개)와 공개키 2개(서버 인증서와 중간 인증서)가 포함됩니다. 이를 모두 ML-DSA-44로 교체하면 서명과 공개키만으로 약 14.7KB가 되어 이 값을 초과합니다. 이 경우 서버는 첫 응답을 한 번에 전송하지 못하고 왕복이 한 번 추가됩니다.&lt;/li&gt;
-        &lt;li&gt;&lt;strong&gt;QUIC 증폭 방지 제한(anti-amplification limit)&lt;/strong&gt;: HTTP/3가 사용하는 QUIC에서 서버는 주소를 위조한 증폭 공격에 악용되지 않도록, &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc9000#section-8.1&quot; rel=&quot;nofollow&quot;&gt;클라이언트 주소를 검증하기 전&lt;/a&gt;에는 수신한 데이터의 3배까지만 전송할 수 있습니다. 인증서 체인이 이 한도를 초과하면 TCP와 마찬가지로 왕복이 추가됩니다.&lt;/li&gt;
-        &lt;li&gt;&lt;strong&gt;패킷 손실의 영향&lt;/strong&gt;: 핸드셰이크에 필요한 패킷 수가 늘어나면 그만큼 손실과 재전송이 발생할 가능성도 높아집니다. 따라서 모바일 네트워크처럼 손실률이 높은 환경에서는 지연이 커질 수 있습니다.&lt;/li&gt;
-        &lt;li&gt;&lt;strong&gt;전송량 증가&lt;/strong&gt;: 인증서는 세션 재개가 아닌 전체 핸드셰이크(full handshake)마다 전송되므로, 늘어난 크기가 신규 연결 수에 비례해 누적됩니다.&lt;/li&gt;
-        &lt;/ul&gt;
-        &lt;h4 dir=&quot;auto&quot; id=&quot;web-pki의-기본-요건과-mtc&quot;&gt;Web PKI의 기본 요건과 MTC&lt;/h4&gt;
-        &lt;p dir=&quot;auto&quot;&gt;Web PKI(브라우저가 신뢰하는 인증서 체계)의 TLS 서버 인증서는 CA/Browser Forum의 기본 요건을 따라야 하므로 아직 ML-DSA를 쓸 수 없습니다. 인증서 생태계에서는 어떤 형식의 양자내성 인증서를 표준으로 삼을지를 두고 논의가 이어지고 있습니다. 기존 인증서 체인에서 서명 알고리즘만 ML-DSA로 바꾸면 앞에서 설명한 크기 문제가 생기기 때문입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;Google은 이 문제를 해결하기 위해 Chrome의 Web PKI용 양자내성 인증서로 MTC(Merkle Tree Certificates)를 채택하기로 했습니다. MTC는 서명 알고리즘이 아니라 인증서의 구조를 바꾸는 방식으로, ML-DSA 같은 양자내성 서명을 쓰되 핸드셰이크에 실리는 서명의 수를 줄입니다. MTC에서 인증기관은 인증서마다 서명하는 대신, 여러 인증서의 정보를 담은 머클 트리의 체크포인트(checkpoint)와 하위 트리(subtree)에 서명합니다. 브라우저가 어떤 하위 트리를 신뢰할 수 있는지 미리 알고 있으면 서버는 이 정보를 활용하는 랜드마크 기준 MTC(landmark-relative)를 보낼 수 있습니다. 이 경우 인증기관의 서명을 생략하고 포함 증명(inclusion proof)으로 인증서가 해당 트리에 속하는지 확인할 수 있습니다. 하위 트리 정보를 미리 받지 않아도 검증할 수 있는 독립형 MTC(standalone)에는 인증기관의 서명이 포함됩니다. 두 방식 모두 인증서로 서버를 인증할 때는 서버가 직접 핸드셰이크 내용에 서명합니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;12월 3일 발표에서 Google은 2027년 초부터 MTC를 사용할 수 있도록 인증기관들과 준비하고 있으며 상호운용성 시험도 시작했다고 밝혔습니다. 다른 주요 브라우저 대부분도 MTC 지원을 발표했다고 덧붙였습니다. Cloudflare는 2027년 초에 첫 MTC 인증서를 무료로 발급할 계획입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;네이버는 두 방식을 모두 시험하고 있습니다. CA/Browser Forum의 기본 요건을 따르지 않아도 되는 사설 인증기관을 직접 운영하며, 기존 형식의 ML-DSA 인증서를 발급하는 시험 환경을 구축해 크기와 성능을 측정하고 있습니다. 또한 네이버클라우드의 자회사이자 공개 인증기관인 NAVER Cloud Trust Services도 MTC 시험에 참여하고 있습니다.&lt;/p&gt;
-        &lt;h3 dir=&quot;auto&quot; id=&quot;규제와-규격--논의-참여와-선도&quot;&gt;규제와 규격 — 논의 참여와 선도&lt;/h3&gt;
-        &lt;p dir=&quot;auto&quot;&gt;양자내성암호 전환은 개별 기업의 서버 설정 변경만으로 완료되지 않습니다. 브라우저와 앱, 인증기관이 함께 전환하고 검증 제도도 정비돼야 합니다. 어떤 시스템을 언제까지 전환할지에 대한 세부 기준도 아직 논의되고 있습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;네이버는 먼저 적용한 경험을 바탕으로 이 논의에 앞장서 참여하고 있습니다. 여러 기관과 협업하며 양자내성암호 전환 고려사항과 우선 도입 대상, 전환 계획에 관한 의견을 제시하고 있습니다. 이 글처럼 적용 과정과 측정 결과를 공개해 전환을 준비하는 다른 조직이 참고할 수 있도록 하는 것도 그 일환입니다. 앞으로도 인증서 형식을 둘러싼 국제 표준 논의와 국내 검증 제도 개편 과정에 참여해, 운영 환경에서 확인한 사실을 근거로 의견을 낼 예정입니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot; id=&quot;마치며&quot;&gt;마치며&lt;/h2&gt;
-        &lt;p dir=&quot;auto&quot;&gt;네이버는 2026년 1월에 주요 서비스의 HTTPS 연결에 양자내성암호 키 교환 적용을 마쳤습니다. 적용 대상과 요건은 다르지만 시점만 비교하면 &lt;a href=&quot;https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks&quot; rel=&quot;nofollow&quot;&gt;미국 연방 기관의 중요 시스템에 적용되는 키 교환 전환 기한&lt;/a&gt;인 2030년 말보다 5년 가까이 앞섰습니다. KCMVP에서 공개키 암호 기능이 있는 모든 암호모듈에 &lt;a href=&quot;https://www.ncsc.go.kr/ko/main/PageLink.html?token=MDEyMzQ1Njc4OWFiY2RlZrBvBnCd4cC_Aqu-HrYk1bjY5ceD7POZ8O6txZr6KvMeZJhRV8iq7IvhLELla-3OsbsNHB7kv4F1xQZdO5h8TljYDwsJs4Rw-xrvJJfRBtvp&quot; rel=&quot;nofollow&quot;&gt;KEM 탑재를 의무화할 예정인 2029년 1월&lt;/a&gt;과 비교해도 3년 빠른 시점입니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;이렇게 앞설 수 있었던 데는 두 가지 이유가 있습니다. 하나는 준비를 일찍 시작했다는 점입니다. 2024년부터 동향을 지켜보며 준비해 온 덕분에 PoC부터 운영 적용까지 넉 달 만에 마칠 수 있었습니다. 다른 하나는 암호 민첩성이 높은 구조였다는 점입니다. HTTPS 연결 처리가 nFront 한 곳으로 일원화돼 있어, nFront의 키 교환 방식만 바꿔 서비스 코드를 수정하지 않고 주요 서비스에 적용할 수 있었습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;기존 암호를 해독할 수 있는 양자컴퓨터가 언제 등장할지는 여전히 알 수 없습니다. 다만 브라우저나 앱과 nFront가 X25519MLKEM768을 협상한 연결에서는 하이브리드 키 교환으로 통신 내용의 기밀성을 보호합니다. 1년 가까이 운영한 결과 비용 증가는 크지 않았습니다. 다음 과제인 인증서 전환도 시험 환경에서 크기와 성능을 측정하면서 준비하고 있습니다. 사용자는 브라우저와 앱을 최신 상태로 유지하는 것 외에 따로 설정하거나 준비할 것이 없습니다.&lt;/p&gt;
-        &lt;p dir=&quot;auto&quot;&gt;네이버는 규제 기한을 기다리지 않고 직접 검증한 기술을 운영 환경에 먼저 적용해 왔습니다. 앞으로도 새로 나오는 표준과 암호 분석 연구를 계속 추적하며, 사용자의 데이터가 지금은 물론 Q-day 이후에도 안전하도록 필요한 기술을 연구하고 적용해 나가겠습니다.&lt;/p&gt;
-        &lt;h2 dir=&quot;auto&quot; id=&quot;참고-자료&quot;&gt;참고 자료&lt;/h2&gt;
-        &lt;ul dir=&quot;auto&quot;&gt;
-        &lt;li&gt;NIST, &lt;a href=&quot;https://csrc.nist.gov/pubs/fips/203/final&quot; rel=&quot;nofollow&quot;&gt;FIPS 203: Module-Lattice-Based Key-Encapsulation Mechanism Standard&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;IETF, &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc10024&quot; rel=&quot;nofollow&quot;&gt;RFC 10024 Post-Quantum Traditional (PQ/T) Hybrid Key Agreement Mechanisms for TLS 1.3&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;IETF, &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc6928&quot; rel=&quot;nofollow&quot;&gt;RFC 6928 Increasing TCP&apos;s Initial Window&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;IETF, &lt;a href=&quot;https://www.rfc-editor.org/rfc/rfc9000#section-8.1&quot; rel=&quot;nofollow&quot;&gt;RFC 9000 QUIC: A UDP-Based Multiplexed and Secure Transport&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;NIST, &lt;a href=&quot;https://csrc.nist.gov/pubs/ir/8547/final&quot; rel=&quot;nofollow&quot;&gt;IR 8547 Transition to Post-Quantum Cryptography Standards&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;NIST, &lt;a href=&quot;https://www.nist.gov/pqc/nist-statement-implications-recent-research-cryptographic-security&quot; rel=&quot;nofollow&quot;&gt;NIST Statement on Implications of Recent Research on Cryptographic Security&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Federal Register, &lt;a href=&quot;https://www.federalregister.gov/documents/2026/06/25/2026-12909/securing-the-nation-against-advanced-cryptographic-attacks&quot; rel=&quot;nofollow&quot;&gt;Executive Order 14412&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;OMB, &lt;a href=&quot;https://www.whitehouse.gov/wp-content/uploads/2026/06/M-26-15-Execution-of-the-Migration-to-Post-Quantum-Cryptography.pdf&quot; rel=&quot;nofollow&quot;&gt;M-26-15 Execution of the Migration to Post-Quantum Cryptography (PDF)&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;ONCD, NSA, CISA, &lt;a href=&quot;https://www.cisa.gov/news-events/news/joint-statement-recent-advances-cryptographic-and-cybersecurity-capabilities&quot; rel=&quot;nofollow&quot;&gt;Joint Statement on Recent Advances in Cryptographic and Cybersecurity Capabilities&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Breaking Defense, &lt;a href=&quot;https://breakingdefense.com/2026/12/nsa-urges-immediate-shift-to-post-quantum-encryption-for-national-security-systems/&quot; rel=&quot;nofollow&quot;&gt;NSA urges &apos;immediate&apos; shift to post-quantum encryption for National Security Systems&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;NSA, &lt;a href=&quot;https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/&quot; rel=&quot;nofollow&quot;&gt;NSA Advises Immediate Transition to Post-Quantum Cryptography to Protect National Security Systems&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;NSA, &lt;a href=&quot;https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF&quot; rel=&quot;nofollow&quot;&gt;Immediate Actions Push Toward PQC (PDF)&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;NCSC, &lt;a href=&quot;https://www.ncsc.gov.uk/news/ncsc-advises-urgent-action-on-migration-to-post-quantum-cryptography&quot; rel=&quot;nofollow&quot;&gt;NCSC advises urgent action on migration to post-quantum cryptography&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Amazon, Anthropic, Apple, Cloudflare, Google, Meta, Microsoft, OpenAI, Oracle, &lt;a href=&quot;https://openai.com/index/joint-statement-post-quantum-cryptography/&quot; rel=&quot;nofollow&quot;&gt;Joint statement on transition to post-quantum cryptography&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;OpenAI, Anthropic, &lt;a href=&quot;https://openai.com/index/joint-statement-recent-advances-cryptography/&quot; rel=&quot;nofollow&quot;&gt;Joint statement from OpenAI and Anthropic on recent advances in cryptography&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Filippo Valsorda, &lt;a href=&quot;https://words.filippo.io/nsa-advisory/&quot; rel=&quot;nofollow&quot;&gt;What to Make of the NSA Advisory&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Google, &lt;a href=&quot;https://blog.google/innovation-and-ai/technology/safety-security/cryptography-migration-timeline/&quot; rel=&quot;nofollow&quot;&gt;Quantum frontiers may be closer than they appear&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Google, &lt;a href=&quot;https://blog.google/security/cultivating-a-robust-and-efficient-quantum-safe-https/&quot; rel=&quot;nofollow&quot;&gt;Cultivating a robust and efficient quantum-safe HTTPS&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Google, &lt;a href=&quot;https://blog.google/security/keeping-https-connections-safe-in-chrome/&quot; rel=&quot;nofollow&quot;&gt;Keeping HTTPS Connections Safe in Chrome&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Cloudflare, &lt;a href=&quot;https://blog.cloudflare.com/post-quantum-roadmap&quot; rel=&quot;nofollow&quot;&gt;Cloudflare targets 2029 for full post-quantum security&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Cloudflare, &lt;a href=&quot;https://blog.cloudflare.com/pq-is-still-safe/&quot; rel=&quot;nofollow&quot;&gt;Post-quantum cryptography is still safe&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Cloudflare, &lt;a href=&quot;https://blog.cloudflare.com/project-quantum-leap/&quot; rel=&quot;nofollow&quot;&gt;Project Quantum Leap: Cloudflare will be fully post-quantum in 2027&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Gidney, Ekerå, &lt;a href=&quot;https://arxiv.org/abs/1905.09749&quot; rel=&quot;nofollow&quot;&gt;How to factor 2048 bit RSA integers in 8 hours using 20 million noisy qubits&lt;/a&gt; (2019)&lt;/li&gt;
-        &lt;li&gt;Gidney, &lt;a href=&quot;https://arxiv.org/abs/2505.15917&quot; rel=&quot;nofollow&quot;&gt;How to factor 2048 bit RSA integers with less than a million noisy qubits&lt;/a&gt; (2025)&lt;/li&gt;
-        &lt;li&gt;Castryck, Decru, &lt;a href=&quot;https://eprint.iacr.org/2022/975&quot; rel=&quot;nofollow&quot;&gt;An efficient key recovery attack on SIDH&lt;/a&gt; (2022)&lt;/li&gt;
-        &lt;li&gt;Anthropic, &lt;a href=&quot;https://github.com/anthropics/formal-math/tree/main/lattices&quot; rel=&quot;nofollow&quot;&gt;formal-math lattices 저장소&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Microsoft, &lt;a href=&quot;https://www.microsoft.com/en-us/security/blog/2026/06/30/microsoft-advances-quantum-safe-security-as-the-risk-timeline-shifts/&quot; rel=&quot;nofollow&quot;&gt;Accelerating the quantum-safe timeline&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Apple, &lt;a href=&quot;https://support.apple.com/en-gb/122756&quot; rel=&quot;nofollow&quot;&gt;Prepare your network for quantum-secure encryption in TLS&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;Google, &lt;a href=&quot;https://github.com/google/conscrypt/releases&quot; rel=&quot;nofollow&quot;&gt;Conscrypt releases&lt;/a&gt;&lt;/li&gt;
-        &lt;li&gt;AOSP, &lt;a href=&quot;https://android.googlesource.com/platform/external/conscrypt/+/fc8c5bc72ac675e5ca7f83f07cf28c996ddb2b44&quot; rel=&quot;nofollow&quot;&gt;Disable X25519MLKEM768 in default Conscrypt TLS named groups&lt;/a&gt;&lt;/li&gt;
-        &lt;/ul&gt;&lt;/body&gt;&lt;/html&gt;
       </content:encoded>
     </item>
   </channel>
