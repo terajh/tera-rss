@@ -4,12 +4,180 @@
     <title>dev RSS - Raymond Camden</title>
     <link>https://www.raymondcamden.com/</link>
     <description>Raymond Camden RSS 피드</description>
-    <lastBuildDate>Fri, 18 Dec 2026 07:18:53 GMT</lastBuildDate>
+    <lastBuildDate>Fri, 18 Dec 2026 20:01:41 GMT</lastBuildDate>
+    <item>
+      <title>Adding WebMCP to My Blog (and testing Napster&apos;s Omniagent)</title>
+      <link>https://www.raymondcamden.com/2026/12/18/adding-webmcp-to-my-blog-and-testing-napsters-omniagent</link>
+      <guid>https://www.raymondcamden.com/2026/12/18/adding-webmcp-to-my-blog-and-testing-napsters-omniagent</guid>
+      <pubDate>Fri, 18 Dec 2026 19:36:22 GMT</pubDate>
+      <content:encoded>
+        &lt;p&gt;&lt;a href=&quot;https://webmcply.com/what-is-webmcp&quot;&gt;WebMCP&lt;/a&gt; has been around for a little while now, but I&apos;ve refrained from playing with it because it suffered from a bit of a chicken and egg problem. First, it was only supported on Chrome, behind a flag, and then most importantly, there wasn&apos;t a real nice way to see it in action, outside of a Chrome extension. This is all still the case, but support is coming, and there&apos;s ways to use it now (via a shim) that are &lt;em&gt;really&lt;/em&gt; compelling.&lt;/p&gt;
+        &lt;p&gt;This post won&apos;t be a &amp;quot;What is/Intro to&amp;quot; type thing. I&apos;m actually going to be giving a presentation on the topic January 12th. This will be online, open to the world, etc. etc., and as soon as I can share the link, I&apos;ll do so. I do want to give a quick &amp;quot;what is this and why do you care&amp;quot; introduction, so take the following with a bit of salt - it&apos;s still new to me as well.&lt;/p&gt;
+        &lt;p&gt;WebMCP allows you to define tools on your site for agents. To be clear, these are tools meant for an agent using your site, not for a random GenAI API call to use when it hits your site. Right now an agent has to suck down the HTML, parse it, and attempt to understand it. Agents actually do a great job with this. But in terms of actually &lt;em&gt;using&lt;/em&gt; your site, it&apos;s a different matter.&lt;/p&gt;
+        &lt;p&gt;WebMCP would allow an agent browsing the site with you to more easily do things like search for products, add things to your cart, answer questions, and so forth. Think of the AI customer service agents you see on a lot of sites. They&apos;re normally powered by a collection of data (think RAG) to help you use the site. WebMCP makes this much more powerful as it provides direct access to working with your site.&lt;/p&gt;
+        &lt;p&gt;With a basic JavaScript API, you can define a tool like so:&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;if (&amp;quot;modelContext&amp;quot; in document) {
+        document.modelContext.registerTool({
+        name: &amp;quot;get_cats&amp;quot;,
+        title: &amp;quot;Get Cats&amp;quot;,
+        description: &amp;quot;Returns a list of cats with their name, age, and favorite activity.&amp;quot;,
+        inputSchema: { type: &amp;quot;object&amp;quot;, properties: {} },
+        annotations: { readOnlyHint: true },
+        async execute() {
+        const cats = [
+        { name: &amp;quot;Pig&amp;quot;, age: 5, favorite: &amp;quot;sleeping on keyboards&amp;quot; },
+        { name: &amp;quot;Zelda&amp;quot;, age: 3, favorite: &amp;quot;knocking things off tables&amp;quot; },
+        { name: &amp;quot;Luna&amp;quot;, age: 8, favorite: &amp;quot;staring out the window&amp;quot; }
+        ];
+        return { content: [{ type: &amp;quot;text&amp;quot;, text: JSON.stringify(cats) }] };
+        }
+        });
+        }
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;You can see the API check and then the tool definition as a collection of metadata and the actual logic (the &lt;code&gt;execute&lt;/code&gt; part). Tools can accept arguments as well and the agent would pass this to the &lt;code&gt;execute&lt;/code&gt; method:&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;document.modelContext.registerTool({
+        name: &amp;quot;get_cats&amp;quot;,
+        title: &amp;quot;Get Cats&amp;quot;,
+        description: &amp;quot;Returns a list of cats, optionally filtered by max age.&amp;quot;,
+        inputSchema: {
+        type: &amp;quot;object&amp;quot;,
+        properties: {
+        maxAge: { type: &amp;quot;number&amp;quot;, description: &amp;quot;Only return cats this age or younger&amp;quot; }
+        }
+        },
+        annotations: { readOnlyHint: true },
+        async execute({ maxAge }) {
+        const cats = [
+        { name: &amp;quot;Pig&amp;quot;, age: 5, favorite: &amp;quot;sleeping on keyboards&amp;quot; },
+        { name: &amp;quot;Zelda&amp;quot;, age: 3, favorite: &amp;quot;knocking things off tables&amp;quot; },
+        { name: &amp;quot;Luna&amp;quot;, age: 8, favorite: &amp;quot;staring out the window&amp;quot; }
+        ];
+        const result = maxAge != null ? cats.filter(c =&amp;gt; c.age &amp;lt;= maxAge) : cats;
+        return { content: [{ type: &amp;quot;text&amp;quot;, text: JSON.stringify(result) }] };
+        }
+        });
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;Those two examples are mostly static, so how about a real one? I was doing some testing with Napster (more on that below) and scaffolded a set of tools for my blog:&lt;/p&gt;
+        &lt;ul&gt;
+        &lt;li&gt;&lt;code&gt;posts.search&lt;/code&gt; - searches my site&lt;/li&gt;
+        &lt;li&gt;&lt;code&gt;posts.listCategories&lt;/code&gt; - list categories for my content&lt;/li&gt;
+        &lt;li&gt;&lt;code&gt;site.navigate&lt;/code&gt; - this would be used by an agent to navigate to a particular post&lt;/li&gt;
+        &lt;li&gt;&lt;code&gt;posts.getRecent&lt;/code&gt; - as you can probably guess - gets my most recent content&lt;/li&gt;
+        &lt;li&gt;&lt;code&gt;newsletter.subscribe&lt;/code&gt; - wrapper to subscribe to my blog&lt;/li&gt;
+        &lt;/ul&gt;
+        &lt;p&gt;All of this is live in my &lt;a href=&quot;https://github.com/cfjedimaster/raymondcamden2023&quot;&gt;blog&apos;s repo&lt;/a&gt;, but let&apos;s look at search as I think it&apos;s the most interesting:&lt;/p&gt;
+        &lt;pre&gt;&lt;code class=&quot;language-js&quot;&gt;    // 1. Search blog posts via Algolia
+        document.modelContext.registerTool({
+        name: &apos;posts.search&apos;,
+        description:
+        &apos;Search Raymond Camden\&apos;s blog posts by keyword or topic. Returns matching post titles, relative URLs (which can be passed to site.navigate), publication dates, and short excerpts, plus a link to the full search page.&apos;,
+        inputSchema: {
+        type: &apos;object&apos;,
+        properties: {
+        query: {
+        type: &apos;string&apos;,
+        description: &apos;Search keywords or phrase (e.g. &amp;quot;eleventy&amp;quot;, &amp;quot;web components&amp;quot;, &amp;quot;generative ai&amp;quot;).&apos;,
+        },
+        limit: {
+        type: &apos;integer&apos;,
+        minimum: 1,
+        maximum: 20,
+        description: &apos;Maximum number of matching posts to return (default 5).&apos;,
+        },
+        },
+        required: [&apos;query&apos;],
+        },
+        annotations: {
+        readOnlyHint: true,
+        idempotentHint: true,
+        },
+        async execute({ query, limit = 5 }) {
+        const trimmed = typeof query === &apos;string&apos; ? query.trim() : &apos;&apos;;
+        if (!trimmed) {
+        return textResult({ error: &apos;Search query cannot be empty.&apos; });
+        }
+        
+        const hitsPerPage = Math.min(Math.max(Number(limit) || 5, 1), 20);
+        const endpoint = `https://${ALGOLIA_APP_ID}-dsn.algolia.net/1/indexes/${ALGOLIA_INDEX}/query`;
+        
+        const response = await fetch(endpoint, {
+        method: &apos;POST&apos;,
+        headers: {
+        &apos;Content-Type&apos;: &apos;application/json&apos;,
+        &apos;X-Algolia-Application-Id&apos;: ALGOLIA_APP_ID,
+        &apos;X-Algolia-API-Key&apos;: ALGOLIA_SEARCH_KEY,
+        },
+        body: JSON.stringify({
+        query: trimmed,
+        hitsPerPage,
+        attributesToRetrieve: [&apos;title&apos;, &apos;url&apos;, &apos;date&apos;, &apos;categories&apos;, &apos;tags&apos;],
+        attributesToSnippet: [&apos;content:30&apos;],
+        }),
+        });
+        
+        if (!response.ok) {
+        throw new Error(`Search request failed (${response.status})`);
+        }
+        
+        const data = await response.json();
+        const results = (data.hits || []).map((hit) =&amp;gt; ({
+        title: hit.title,
+        url: hit.url ? normalizeSitePath(hit.url) : &apos;&apos;,
+        date: hit.date ? new Date(hit.date).toISOString().slice(0, 10) : &apos;&apos;,
+        categories: hit.categories || [],
+        snippet: stripHtml(hit._snippetResult?.content?.value || &apos;&apos;),
+        }));
+        
+        return textResult({
+        query: trimmed,
+        totalMatches: data.nbHits ?? results.length,
+        searchPageUrl: `/search/?search=${encodeURIComponent(trimmed)}`,
+        results,
+        });
+        },
+        });
+        &lt;/code&gt;&lt;/pre&gt;
+        &lt;p&gt;Starting at the top, I think the metadata is fairly self-explanatory, but the &lt;code&gt;execute&lt;/code&gt; part is where it gets cool, basically replicating what my main search does, but tailored for an agent. It&apos;s wrapping Algolia so all the logic and power there is of course then available to the agent.&lt;/p&gt;
+        &lt;h2 id=&quot;but-can-you-use-it%3F&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#but-can-you-use-it%3F&quot;&gt;But can you use it?&lt;/a&gt;&lt;/h2&gt;
+        &lt;p&gt;Ok... so you&apos;re asking now (or I assume you are!), how do you actually try this?&lt;/p&gt;
+        &lt;p&gt;First, Google&apos;s &lt;a href=&quot;https://developer.chrome.com/docs/ai/webmcp&quot;&gt;WebMCP&lt;/a&gt; page is the best place to check for docs and status. As of today, it&apos;s still going to be behind a flag (scroll down to the &lt;a href=&quot;https://developer.chrome.com/docs/ai/webmcp#get_started&quot;&gt;Getting Started&lt;/a&gt; for information on what to flip).&lt;/p&gt;
+        &lt;p&gt;I&apos;ve done that for my Chrome, and once enabled, you can see and test this in DevTools, specifically the Application tab:&lt;/p&gt;
+        &lt;p&gt;
+        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/12/mcp1.jpg&quot; loading=&quot;lazy&quot; alt=&quot;DevTools&quot; class=&quot;imgborder imgcenter&quot;&gt;
+        &lt;/p&gt;
+        &lt;p&gt;In the screenshot above, you can see each individual tool. If you click one, you get more information and a quick way to test:&lt;/p&gt;
+        &lt;p&gt;
+        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/12/mcp2.jpg&quot; loading=&quot;lazy&quot; alt=&quot;DevTools - Search tool&quot; class=&quot;imgborder imgcenter&quot;&gt;
+        &lt;/p&gt;
+        &lt;p&gt;In the portion that says &lt;code&gt;query&lt;/code&gt; I can enter a phrase and hit &lt;code&gt;Run tool&lt;/code&gt;. Doing so adds it to the list of calls on top. You can then click to inspect input, output, etc. Let me just say, and if you watched my &lt;a href=&quot;https://www.youtube.com/live/gmvrzCJsznM?si=FZH9cwyHC4sOku7z&quot;&gt;live stream&lt;/a&gt; you saw this, the UX in this tool is really frustrating. You end up moving panels around quite a bit. I also noticed that clicking on output was &lt;em&gt;very&lt;/em&gt; sticky/unresponsive. Honestly it was frustrating as heck. I hope it gets addressed and honestly I should file a bug report, but it was just a pain in the rear to actually use. It works... yes... but as I said, painful. You can see the raw output below:&lt;/p&gt;
+        &lt;p&gt;
+        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/12/mcp3.jpg&quot; loading=&quot;lazy&quot; alt=&quot;DevTools - Tool result&quot; class=&quot;imgborder imgcenter&quot;&gt;
+        &lt;/p&gt;
+        &lt;p&gt;Another option I&apos;ll share is the &lt;a href=&quot;https://chromewebstore.google.com/detail/webmcp-model-context-tool/gbpdfapgefenggkahomfgkhfehlcenpd&quot;&gt;WebMCP Tool Inspector&lt;/a&gt; Chrome extension. Once installed, it not only flags sites using WebMCP in the toolbar, it lets you test as well:&lt;/p&gt;
+        &lt;p&gt;
+        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/12/mcp4.jpg&quot; loading=&quot;lazy&quot; alt=&quot;Chrome Extension&quot; class=&quot;imgborder imgcenter&quot;&gt;
+        &lt;/p&gt;
+        &lt;p&gt;The extension also supports integrating Gemini (with your key), but I&apos;ve never been able to actually get it working.&lt;/p&gt;
+        &lt;h2 id=&quot;ok---but-can-you-really-use-it%3F&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#ok---but-can-you-really-use-it%3F&quot;&gt;Ok - but can you REALLY use it?&lt;/a&gt;&lt;/h2&gt;
+        &lt;p&gt;Alright, so the examples above demonstrated how to use it via devtools and extensions, both things normal users won&apos;t do. Oh and also with a flag turned on in Chrome, again, not something any normal person is going to have. (Yes, I&apos;m saying none of you, or myself, is normal. I think we&apos;re used to that. ;)&lt;/p&gt;
+        &lt;p&gt;Turns out &lt;a href=&quot;https://www.napster.com/&quot;&gt;Napster&lt;/a&gt; has a very compelling take on this. Their &lt;a href=&quot;https://www.napster.com/developer&quot;&gt;developer platform&lt;/a&gt; lets you create virtual agents (what they call Omniagents) that contain a lot of what you would expect - a face, voice, personality and directions - but even better they can integrate with WebMCP - and even &lt;strong&gt;more&lt;/strong&gt; better their platform has a shim for WebMCP which makes the feature &amp;quot;just work&amp;quot; in all browsers.&lt;/p&gt;
+        &lt;p&gt;I used the prompt from their &lt;a href=&quot;https://developers.napster.com/docs&quot;&gt;docs&lt;/a&gt; in Google Antigravity (after switching to a branch) and with it I was able to create an agent for my blog. I used a picture of my face for the agent, and one of the custom voices, and within thirty minutes had it running. I did &lt;em&gt;not&lt;/em&gt; spend any time after that tweaking and such, but it was enough to get it running. You can see my ugly mug in the corner there, and what&apos;s not obvious in the screenshot is that the avatar is &amp;quot;alive&amp;quot;, ie slightly moving like a real person.&lt;/p&gt;
+        &lt;p&gt;
+        &lt;img src=&quot;https://static.raymondcamden.com/images/2026/12/mcp5.jpg&quot; loading=&quot;lazy&quot; alt=&quot;Napster agent&quot; class=&quot;imgborder imgcenter&quot;&gt;
+        &lt;/p&gt;
+        &lt;p&gt;It integrates with your mic so you can speak to it. I was able to ask about my content and have it load results when requested.&lt;/p&gt;
+        &lt;p&gt;I only did this as a test locally, but if you hit up their &lt;a href=&quot;https://developers.napster.com/docs&quot;&gt;docs&lt;/a&gt;, you can use their avatar yourself. While there, if you&apos;ve got the flag enabled in Chrome, you can see the tools they support as well.&lt;/p&gt;
+        &lt;p&gt;This is just a tiny peek at the Napster platform, and in preparation for my talk next year I&apos;ve got a more fleshed out demo I hope to share.&lt;/p&gt;
+        &lt;h2 id=&quot;will-this-take-off%3F&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#will-this-take-off%3F&quot;&gt;Will this take off?&lt;/a&gt;&lt;/h2&gt;
+        &lt;p&gt;I think it&apos;s fair to ask - is WebMCP going to take off? I am &lt;em&gt;notoriously&lt;/em&gt; bad at predicting the future. My gut says that MCP is incredibly useful and WebMCP extends that same idea to the web platform and so - surely - it will be successful. The proof is going to be in client support. Tools like Napster&apos;s agents are a great example of where this works, and if more adopt support, I think we could see this being useful.&lt;/p&gt;
+        &lt;p&gt;I&apos;ll also add that I feel like something like this would be &lt;em&gt;incredibly&lt;/em&gt; useful for dashboards and complex portals. Right now when I build something on GCP for example, I&apos;ll ask my agent to give me a dumb simple set of steps to do on Google&apos;s dashboard. Not because I &lt;em&gt;couldn&apos;t&lt;/em&gt; do it myself, but with the dashboard being so complex, I&apos;d rather have it be as simple as possible. As always, I&apos;d love to know what you think, so leave me a comment below. (If you haven&apos;t already signed out for the year!)&lt;/p&gt;
+      </content:encoded>
+    </item>
     <item>
       <title>Gemini&apos;s Decisions API Updated</title>
       <link>https://www.raymondcamden.com/2026/12/16/geminis-decisions-api-updated</link>
       <guid>https://www.raymondcamden.com/2026/12/16/geminis-decisions-api-updated</guid>
-      <pubDate>Fri, 18 Dec 2026 06:55:20 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 19:36:22 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Last month I shared a quick note, and demo, about Google&apos;s new Decisions API: &lt;a href=&quot;https://www.raymondcamden.com/2026/11/14/a-quick-demo-of-geminis-decisions-api&quot;&gt;A Quick Demo of Gemini&apos;s Decisions API&lt;/a&gt;. I won&apos;t rehash the content from that post, but the TLDR is that this API lets you get quick decisions (and answers) about your input without having to wait for a model to generate text. You pass a set of questions where each question has a specific type, pass your input data, and you get a quick result that answers those questions - emphasis on the quick.&lt;/p&gt;
         &lt;p&gt;Yesterday Google announced an update to this API with the release of the &lt;a href=&quot;https://aistudio.google.com/docs/models/gemini-decision-2&quot;&gt;Decision 2&lt;/a&gt; model. You can read the &lt;a href=&quot;https://blog.google/innovation-and-ai/models-and-research/gemini-models/gemini-decision-2/&quot;&gt;announcement blog&lt;/a&gt; for more information, but the main highlights are:&lt;/p&gt;
@@ -217,7 +385,7 @@
       <title>Links For You (12/13/26)</title>
       <link>https://www.raymondcamden.com/2026/12/13/links-for-you-121326</link>
       <guid>https://www.raymondcamden.com/2026/12/13/links-for-you-121326</guid>
-      <pubDate>Fri, 18 Dec 2026 06:55:20 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 19:36:22 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Good morning programs. I speak (um, write) to you today from the lofty position of a person riding high from nine freaking hours of sleep. Sleep has been a struggle for &lt;em&gt;years&lt;/em&gt; now so when I do get a deep sleep like that, I feel like a superhero. At least for a little bit. Life is still incredibly stressful now, and I wish I could say I&apos;m going to &apos;coast&apos; into the holidays and relax, but that&apos;s not an option. But hey, I&apos;ve got therapy tomorrow so hopefully I won&apos;t be too crazy.&lt;/p&gt;
         &lt;h2 id=&quot;coding-is-dead&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#coding-is-dead&quot;&gt;Coding is Dead&lt;/a&gt;&lt;/h2&gt;
@@ -250,7 +418,7 @@
       <title>Add some ambiance to your site with Web Awesome</title>
       <link>https://www.raymondcamden.com/2026/12/11/add-some-ambiance-to-your-site-with-web-awesome</link>
       <guid>https://www.raymondcamden.com/2026/12/11/add-some-ambiance-to-your-site-with-web-awesome</guid>
-      <pubDate>Fri, 18 Dec 2026 06:55:20 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 19:36:22 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;This will be a quick post but I just had to share something as it was - as the kids say - totally rad. I&apos;ve been a fan of Shoelace for a while, a web component UI/UX library. Recently they rebranded as Web Awesome, joined Font Awesome, and absorbed the Eleventy project as well. I keep up to date with their changes and recently this new one caught my attention - &lt;a href=&quot;https://webawesome.com/docs/components/ambiance/&quot;&gt;Ambiance&lt;/a&gt;.&lt;/p&gt;
         &lt;p&gt;The Ambiance component inspects the color palette of an image and provides access to palettes as well as suggested colors for contrast and text. If that sounds familiar, it&apos;s because it makes use of the awesome &lt;a href=&quot;https://lokeshdhakar.com/projects/color-thief/&quot;&gt;Color Thief&lt;/a&gt; project I&apos;ve used many times here.&lt;/p&gt;
@@ -285,7 +453,7 @@
       <title>Building My Blog Recap - Two Ways</title>
       <link>https://www.raymondcamden.com/2026/12/10/building-my-blog-recap-two-ways</link>
       <guid>https://www.raymondcamden.com/2026/12/10/building-my-blog-recap-two-ways</guid>
-      <pubDate>Fri, 18 Dec 2026 06:55:20 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 19:36:22 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;The year isn&apos;t technically over, and heck, we aren&apos;t even half way through December, but a week or so ago it occurred to me that it would be kind of cool to create a &amp;quot;Wrapped&amp;quot; type stats page for the year in the same theme as Spotify&apos;s famous yearly round up. (If you&apos;re curious, I listened to over sixty one thousand minutes of music this year.) I took a stab at this with an AI agent, and I liked it so much I did it again. Let me share both results.&lt;/p&gt;
         &lt;h2 id=&quot;unwrapped-via-antigravity&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#unwrapped-via-antigravity&quot;&gt;Unwrapped via Antigravity&lt;/a&gt;&lt;/h2&gt;
@@ -319,7 +487,7 @@
       <title>Supporting Zip Files in Eleventy</title>
       <link>https://www.raymondcamden.com/2026/12/08/supporting-zip-files-in-eleventy</link>
       <guid>https://www.raymondcamden.com/2026/12/08/supporting-zip-files-in-eleventy</guid>
-      <pubDate>Fri, 18 Dec 2026 06:55:20 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 19:36:22 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;As I go through my list of blog ideas in my (soon to pass) Microsoft To Do app, I came across this line item from &lt;em&gt;way&lt;/em&gt; back in June of 2022: &amp;quot;Add support for .zip to Eleventy&amp;quot;. With things being incredibly slow this week, I thought it would be a good time to tackle that idea and take it off the list. Before getting into any code, it&apos;s important to understand what exactly I&apos;m talking about here.&lt;/p&gt;
         &lt;p&gt;Eleventy is incredibly flexible and configurable. By default, zip files aren&apos;t recognized by the tool and will be ignored, but if you simply want to copy them out to your build so they&apos;re accessible, it&apos;s as trivial as:&lt;/p&gt;
@@ -450,7 +618,7 @@
       <title>Creating a New Streaming Movie Email Service</title>
       <link>https://www.raymondcamden.com/2026/12/07/creating-a-new-streaming-movie-email-service</link>
       <guid>https://www.raymondcamden.com/2026/12/07/creating-a-new-streaming-movie-email-service</guid>
-      <pubDate>Fri, 18 Dec 2026 06:55:20 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 19:36:22 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Last week I &lt;a href=&quot;https://www.raymondcamden.com/2026/12/02/building-my-own-new-on-streaming-movie-list&quot;&gt;blogged&lt;/a&gt; about a &amp;quot;new on streaming services&amp;quot; page I added to my blog. You can click that link to learn more about how I built it, or just look at my &lt;a href=&quot;/shows&quot;&gt;Shows&lt;/a&gt; page to see the end result. I made use of the &lt;em&gt;excellent&lt;/em&gt; &lt;a href=&quot;https://www.movieofthenight.com/about/api&quot;&gt;Movie of the Night&lt;/a&gt; API to create it. While that page serves as a great way to see what&apos;s available &lt;em&gt;now&lt;/em&gt;, I also wanted a preview of upcoming releases, and that&apos;s what I built next.&lt;/p&gt;
         &lt;p&gt;As I mentioned in the previous post, the Movie of the Night service has a &lt;a href=&quot;https://docs.movieofthenight.com/resource/changes#get-changes&quot;&gt;Changes&lt;/a&gt; API that tells you what&apos;s changed on various streaming services. For my previous demo, I focused on items that were newly added. For my new service, I simply switched to upcoming items.&lt;/p&gt;
@@ -518,7 +686,7 @@
       <title>Building My Own &quot;New On Streaming&quot; Movie List</title>
       <link>https://www.raymondcamden.com/2026/12/02/building-my-own-new-on-streaming-movie-list</link>
       <guid>https://www.raymondcamden.com/2026/12/02/building-my-own-new-on-streaming-movie-list</guid>
-      <pubDate>Fri, 18 Dec 2026 06:55:20 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 19:36:22 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;TLDR - If you want programmatic access to what&apos;s playing on streaming services, across the world, the &lt;a href=&quot;https://www.movieofthenight.com/about/api&quot;&gt;Movie of the Night&lt;/a&gt; API is an excellent service with an &lt;em&gt;incredibly&lt;/em&gt; generous &lt;a href=&quot;https://www.movieofthenight.com/about/api/pricing&quot;&gt;free tier&lt;/a&gt;. I used it to build my own personal &amp;quot;what&apos;s new&amp;quot; page &lt;a href=&quot;https://www.raymondcamden.com/shows&quot;&gt;here&lt;/a&gt;. Want the details? Keep reading.&lt;/p&gt;
         &lt;h2 id=&quot;the-problem&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#the-problem&quot;&gt;The Problem&lt;/a&gt;&lt;/h2&gt;
@@ -705,7 +873,7 @@
       <title>Using SearchApi to Feed my Need for Mashups</title>
       <link>https://www.raymondcamden.com/2026/11/30/using-searchapi-to-feed-my-need-for-mashups</link>
       <guid>https://www.raymondcamden.com/2026/11/30/using-searchapi-to-feed-my-need-for-mashups</guid>
-      <pubDate>Fri, 18 Dec 2026 06:55:20 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 19:36:22 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Probably around twenty years ago, I was walking around the house when a commercial on TV stopped me in my tracks. It was some dumb commercial for Coors and very much a typical beer commercial, but halfway through the ad the song morphed into another, and both songs played together. I didn&apos;t know it at the time, but it was an example of the mashup genre. As a genre, &lt;a href=&quot;https://en.wikipedia.org/wiki/Mashup_(music)&quot;&gt;mashups&lt;/a&gt; have been around since the late 60s so it definitely wasn&apos;t even new back then, but I&apos;ve been fascinated by them for quite some time. (If you&apos;re curious, this &lt;a href=&quot;https://bootiemashup.com/bootie-top-10-januaryfebruary-2016/dj-tripp-enjoy-the-sorry-justin-bieber-vs-depeche-mode-2/&quot;&gt;track&lt;/a&gt; is probably my favorite.)&lt;/p&gt;
         &lt;p&gt;While I love the genre, I don&apos;t really have a great way of keeping up with the latest releases. That&apos;s 100% my laziness of course, but I thought it might be a good way to use automation to bring me new tracks when I&apos;m in the mood. &lt;a href=&quot;https://www.searchapi.io/?utm_source=dev&amp;amp;utm_medium=ambassador&amp;amp;utm_campaign=raymondcamden.com&quot;&gt;SearchApi&lt;/a&gt; is an API provider that wraps multiple different search engines and sites and provides a programmatic way to get data. While they highlight wrapping Google search most prominently, their APIs cover a wealth of different services, including Amazon, Reddit, YouTube, TikTok and more.&lt;/p&gt;
@@ -1294,7 +1462,7 @@
       <title>My To Do - Replacing what Microsoft is Killing</title>
       <link>https://www.raymondcamden.com/2026/11/24/my-to-do-replacing-what-microsoft-is-killing</link>
       <guid>https://www.raymondcamden.com/2026/11/24/my-to-do-replacing-what-microsoft-is-killing</guid>
-      <pubDate>Fri, 18 Dec 2026 06:55:20 GMT</pubDate>
+      <pubDate>Fri, 18 Dec 2026 19:36:22 GMT</pubDate>
       <content:encoded>
         &lt;p&gt;Earlier this week I &lt;a href=&quot;https://www.raymondcamden.com/2026/11/20/microsoft-to-do-fan-ive-got-bad-news-for-ya&quot;&gt;shared&lt;/a&gt; the bad news that Microsoft is killing off To Do, one of the best, simplest apps around. I built a simple &lt;a href=&quot;https://todoexport.netlify.app/&quot;&gt;export tool&lt;/a&gt; to let you get your existing To Dos in either JSON or HTML format. At the time, I hinted at a plan to replace the app, and today I&apos;m happy to share it.&lt;/p&gt;
         &lt;p&gt;&lt;a href=&quot;https://mytodo.raymondcamden.com/&quot;&gt;My To Do&lt;/a&gt; is a web application based &lt;em&gt;heavily&lt;/em&gt; on the UI and functionality of Microsoft&apos;s app. It&apos;s got a few lists built in, but then lets you add your own and create to dos to your heart&apos;s content. Functionality includes:&lt;/p&gt;
@@ -1311,35 +1479,6 @@
         &lt;p&gt;For folks curious, when I travel for work I try to remember to do things that make it easier for my wife while I&apos;m gone. This is that list.&lt;/p&gt;
         &lt;p&gt;The application was built with Google Antigravity and is hosted on Netlify. I&apos;m going to be moving my usage this week and probably will &lt;em&gt;not&lt;/em&gt; use my own export tool as I think I probably need to clean up my blog idea&apos;s list. (I mean I&apos;ll still export it, but I&apos;m not going to import everything.)&lt;/p&gt;
         &lt;p&gt;Finally, if you want to take a look at the code, it&apos;s all up on GitHub: &lt;a href=&quot;https://github.com/cfjedimaster/mytodo&quot;&gt;https://github.com/cfjedimaster/mytodo&lt;/a&gt;&lt;/p&gt;
-      </content:encoded>
-    </item>
-    <item>
-      <title>Links For You (11/22/26)</title>
-      <link>https://www.raymondcamden.com/2026/11/22/links-for-you-112226</link>
-      <guid>https://www.raymondcamden.com/2026/11/22/links-for-you-112226</guid>
-      <pubDate>Fri, 18 Dec 2026 06:55:20 GMT</pubDate>
-      <content:encoded>
-        &lt;p&gt;Happy Slaughter of the Turkeys week, or Thanksgiving if you will. I&apos;m usually pretty honest about what&apos;s going on with my life, good or bad, and with that in mind, the past few weeks, and some time before that, have been pretty bad. I&apos;m not going to go into why, but I will say it makes me so incredibly appreciative (and thankful of course), for the people around me. My friends, my family, and most of all my wife help keep sane. Well, relatively so. ;)&lt;/p&gt;
-        &lt;p&gt;Here&apos;s some links for what will hopefully be a quiet week. Happy Thanksgiving!&lt;/p&gt;
-        &lt;h2 id=&quot;developer-slides&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#developer-slides&quot;&gt;Developer Slides&lt;/a&gt;&lt;/h2&gt;
-        &lt;p&gt;I&apos;ve been a &lt;a href=&quot;https://revealjs.com/&quot;&gt;Reveal&lt;/a&gt; user for years. It makes it easy to use HTML to create web-friendly slides. It&apos;s great, but I ran across &lt;a href=&quot;https://sli.dev/&quot;&gt;Slidev&lt;/a&gt; a few weeks ago and it looks like a great alternative. It&apos;s Markdown based and has a CLI for scaffolding as well as exporting to PDF, PPTX and other formats. You can even use a built-in interactive editor in your browser. It&apos;s been a hot minute since I&apos;ve given a presentation, but I plan on using this next time.&lt;/p&gt;
-        &lt;h2 id=&quot;you-may-not-need-npm...&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#you-may-not-need-npm...&quot;&gt;You may not need NPM...&lt;/a&gt;&lt;/h2&gt;
-        &lt;p&gt;Of course you need it, I&apos;m just being silly. But this great post by &lt;a href=&quot;https://flaviocopes.com/about/&quot;&gt;Flavio&lt;/a&gt; talks about additions to Node.js that replace common npm packages: &lt;a href=&quot;https://flaviocopes.com/node-builtins/&quot;&gt;Node.js built-ins that replaced npm packages&lt;/a&gt;. He goes through multiple different packages that have built-in support with Node now, but also discusses why you may still want the existing packages. I&apos;ve said this for &lt;em&gt;years&lt;/em&gt; now, but with so many npm packages out there it&apos;s easy to forget what&apos;s available in the platform itself, and Node&apos;s certainly been advancing at a rapid clip over the years.&lt;/p&gt;
-        &lt;h2 id=&quot;did-ai-kill-web-components%3F&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#did-ai-kill-web-components%3F&quot;&gt;Did AI kill web components?&lt;/a&gt;&lt;/h2&gt;
-        &lt;p&gt;I&apos;m a &lt;em&gt;huge&lt;/em&gt; fan of web components (you can peruse my &lt;a href=&quot;https://www.raymondcamden.com/tags/web-components&quot;&gt;many posts&lt;/a&gt; on the topic if you want), but in this post by Nolan Lawson, he argues about their future in an agentic future: &lt;a href=&quot;https://nolanlawson.com/2026/10/19/do-web-components-have-a-future-if-nobody-is-writing-them/&quot;&gt;Do web components have a future if nobody is writing them?&lt;/a&gt;. Nolan is dang smart, and he makes some really good points here. There&apos;s a few quotes I think that particularly stand out:&lt;/p&gt;
-        &lt;blockquote&gt;
-        In short, web components were designed for a world where people typed HTML by hand, code was scarce, and thus reuse was an economic necessity. None of those things are true anymore, or at least they’re much less true and becoming less so by the day.
-        &lt;/blockquote&gt;
-        &lt;p&gt;And this bit:&lt;/p&gt;
-        &lt;blockquote&gt;
-        Still, I think the strongest argument of all is that neither web components nor React nor any other framework really matter, except maybe as a footnote in someone’s AGENTS.md or an aside in an agent’s thinking process. Recently I vibe-coded a small app for my wife, and the agent mentioned that it was wavering between Preact and Svelte before finally settling on Preact. To be honest, I didn’t care at all because the app worked and solved the problem at hand.
-        &lt;/blockquote&gt;
-        &lt;p&gt;I think Nolan is pretty spot on, and it&apos;s not a &amp;quot;web components are dead&amp;quot; take but rather, not necessarily the as useful in the agentic era. Definitely read his post, and at the end, he links to a good response post as well: &lt;a href=&quot;https://castastrophe.blog/on-writing-the-custom-elements-section-for-modern-web-guidance/&quot;&gt;On writing the custom elements section for Modern Web Guidance&lt;/a&gt;.&lt;/p&gt;
-        &lt;h2 id=&quot;just-for-fun&quot; tabindex=&quot;-1&quot;&gt;&lt;a class=&quot;header-anchor&quot; href=&quot;#just-for-fun&quot;&gt;Just For Fun&lt;/a&gt;&lt;/h2&gt;
-        &lt;p&gt;I&apos;m skipping the usual music video and instead sharing an incredibly cool demo called &lt;a href=&quot;https://www.forresto.com/night-drive/index.html&quot;&gt;Night drive&lt;/a&gt;. It&apos;s a drive... at night... but all done in a web browser and gorgeous to look at. The app also does a great job of explaining how it&apos;s built with interactive controls to let you tweak how it works.&lt;/p&gt;
-        &lt;p&gt;
-        &lt;a href=&quot;https://www.forresto.com/night-drive/index.html&quot; target=&quot;_blank&quot;&gt;&lt;img src=&quot;https://static.raymondcamden.com/images/2026/11/nd.jpg&quot; loading=&quot;lazy&quot; alt=&quot;Screen shot&quot; class=&quot;imgborder imgcenter&quot;&gt;&lt;/a&gt;
-        &lt;/p&gt;
       </content:encoded>
     </item>
   </channel>
