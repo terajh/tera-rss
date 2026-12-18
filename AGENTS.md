@@ -21,7 +21,7 @@
 
 ```
 tera-rss/
-├── feeds/<group>/              # 그룹별 피드 정의 (dev, economy, anime)
+├── feeds/<group>/              # 그룹별 피드 정의 (dev, ai, economy, anime)
 │   ├── publishers.csv          # id,name,url — 퍼블리셔 메타 (단일 출처)
 │   ├── feed_specs.csv          # active 피드 (최근 90일 내 게시)
 │   ├── feed_specs_slow.csv     # slow 피드 (90~365일) ※ dev만
