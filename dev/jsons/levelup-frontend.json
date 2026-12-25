@@ -1,0 +1,132 @@
+[
+  {
+    "publisherId": "levelup",
+    "publisherName": "Level Up Coding",
+    "specTitle": "코딩 튜토리얼",
+    "categories": [
+      "frontend"
+    ],
+    "specUrl": "https://levelup.gitconnected.com/feed",
+    "title": "How to Build a Cryptographic Bill of Materials for Your Codebase Before the Post-Quantum Deadline",
+    "partialText": "<div class=\"medium-feed-item\"><p class=\"medium-feed-image\"><a href=\"https://levelup.gitconnected.com/how-to-build-a-cryptographic-bill-of-materials-for-your-codebase-before-the-post-quantum-deadline-b20d2b72c616?source=rss----5517fd7b58a6---4\"><img src=\"https://cdn-images-1.medium.com/max/1800/0*vnSX0iq5NukFjiVk\" width=\"1800\"></a></p><p class=\"medium-feed-snippet\">You cannot migrate RSA and ECC you cannot find, and a CBOM in CycloneDX format turns that hunt into a list your team can work through.</p><p class=\"medium-feed-link\"><a href=\"https://levelup.gitconnected.com/how-to-build-a-cryptographic-bill-of-materials-for-your-codebase-before-the-post-quantum-deadline-b20d2b72c616?source=rss----5517fd7b58a6---4\">Continue reading on Level Up Coding »</a></p></div>",
+    "date": "2026-12-22T22:21:49.000Z",
+    "url": "https://levelup.gitconnected.com/how-to-build-a-cryptographic-bill-of-materials-for-your-codebase-before-the-post-quantum-deadline-b20d2b72c616?source=rss----5517fd7b58a6---4"
+  },
+  {
+    "publisherId": "levelup",
+    "publisherName": "Level Up Coding",
+    "specTitle": "코딩 튜토리얼",
+    "categories": [
+      "frontend"
+    ],
+    "specUrl": "https://levelup.gitconnected.com/feed",
+    "title": "I Don’t Want to Rent All My Intelligence Forever",
+    "partialText": "<div class=\"medium-feed-item\"><p class=\"medium-feed-image\"><a href=\"https://levelup.gitconnected.com/local-llm-vs-cloud-ai-cost-comparison-3fe7cdb7279d?source=rss----5517fd7b58a6---4\"><img src=\"https://cdn-images-1.medium.com/max/2600/1*BCx1GWIRXRlKf9yxq30Aug.png\" width=\"2688\"></a></p><p class=\"medium-feed-snippet\">What it costs to run AI locally, where small models fall short, and when paying for the cloud still makes sense.</p><p class=\"medium-feed-link\"><a href=\"https://levelup.gitconnected.com/local-llm-vs-cloud-ai-cost-comparison-3fe7cdb7279d?source=rss----5517fd7b58a6---4\">Continue reading on Level Up Coding »</a></p></div>",
+    "date": "2026-12-22T22:21:38.000Z",
+    "url": "https://levelup.gitconnected.com/local-llm-vs-cloud-ai-cost-comparison-3fe7cdb7279d?source=rss----5517fd7b58a6---4"
+  },
+  {
+    "publisherId": "levelup",
+    "publisherName": "Level Up Coding",
+    "specTitle": "코딩 튜토리얼",
+    "categories": [
+      "frontend"
+    ],
+    "specUrl": "https://levelup.gitconnected.com/feed",
+    "title": "JavaScript Has a Deferred Promise Now. Most Developers Still Write Those Five Lines.",
+    "partialText": "<p><em>`Promise.withResolvers()` reached Baseline wide availability in September 2026. It replaces the `let resolve` dance in one line, and it moves your setup code out of a place where thrown errors turn into silent rejections.</em></p><figure><img alt=\"\" src=\"https://cdn-images-1.medium.com/max/1024/1*2W5t2oTG2f29joIedzhwcQ.png\" /></figure><p>You have written this. Possibly this week.</p><pre>let resolve, reject;<br>const promise = new Promise((res, rej) =&gt; {<br> resolve = res;<br> reject = rej;<br>});</pre><p>Five lines to get a promise you can settle from somewhere else. It works, and it has been the standard answer for a decade. Here it is now:</p><pre>const { promise, resolve, reject } = Promise.withResolvers();</pre><p>One line, 61 characters against 101. That’s the version every article about this feature stops at, and it undersells it, because the five lines weren’t just verbose. They put your code somewhere it didn’t belong.</p><h4>The executor is a trap you probably haven’t hit yet</h4><p>The function you pass to `new Promise()` is called the executor, and it runs synchronously. I confirmed that the variable is assigned by the time the next statement runs, and a flag set inside the executor was already `true` immediately after construction. So the pattern is safe, which is why it survived.</p><p>What it isn’t is a normal place to put code. Anything thrown inside the executor doesn’t throw:</p><pre>let resolve;<br>const promise = new Promise(r =&gt; {<br> resolve = r;<br> throw new Error(&quot;boom&quot;);<br>});</pre><p>I wrapped that in a `try`/`catch` and the `catch` never fired. No synchronous error. Instead the promise itself rejected with `boom`.</p><p>That’s the spec working as designed the executor converts throws into rejections, which is what you want when the executor contains the actual work. It is not what you want when the executor contains three lines of plumbing and someone later adds a fourth line that does something real. Then a setup failure becomes a rejection of the very promise you were trying to construct, surfacing somewhere else entirely, at some later tick.</p><p>With `withResolvers()` there is no executor, so there’s nowhere for that to happen:</p><pre>const { promise, resolve } = Promise.withResolvers();<br>setUpTheThing(); // throws normally, where you are<br>resolve(&quot;fine&quot;);</pre><p>I ran that with a throw in the middle and the error behaved like an error. The promise was untouched.</p><p>It’s a small difference until it isn’t.</p><h4>Use case 1: bridging a callback API</h4><p>The most common reason to need this at all:</p><pre>const { promise, resolve, reject } = Promise.withResolvers();<br>legacyThing((err, value) =&gt; err ? reject(err) : resolve(value));<br>return promise;</pre><p>I tested both paths against a callback that fires after 20ms. Success returned `”payload”`. The error path rejected with `”nope”`. No wrapper function, no executor, and the callback is registered on a line where you can see it.</p><h4>Use case 2: events as promises</h4><pre>const { promise, resolve } = Promise.withResolvers();<br>el.addEventListener(&quot;click&quot;, () =&gt; resolve(&quot;clicked&quot;), { once: true });<br>const result = await promise;</pre><p>Measured: `”clicked”`. The `{ once: true }` matters without it the listener stays attached forever holding a `resolve` that can no longer do anything.</p><p>Image loading is the same shape, and it’s the one I write most:</p><pre>function loadImage(src) {<br> const { promise, resolve, reject } = Promise.withResolvers();<br> const img = new Image();<br> img.onload = () =&gt; resolve(img.naturalWidth);<br> img.onerror = () =&gt; reject(new Error(&quot;load failed&quot;));<br> img.src = src;<br> return promise;<br>}</pre><p>A valid image resolved with a width of 1. A malformed data URI rejected with `”load failed”`. Note the ordering handlers attached before `src` is set, because a cached image can fire `onload` the moment you assign it.</p><h4>Use case 3: a gate that many things wait on</h4><p>One promise, several awaiters, one call to open it:</p><pre>const gate = Promise.withResolvers();<br>async function worker(n) {<br> await gate.promise;<br> doWork(n);<br>}</pre><p>I ran two workers and logged the order: `wait1`, `wait2`, `opening`, `go1`, `go2`. Both parked, one `resolve()` released both in registration order. I confirmed separately that three `.then()` chains on the same promise all received the value.</p><p>Note I kept the whole object here rather than destructuring. When the deferred outlives the function that made it, `gate.resolve()` reads better than a loose `resolve` three scopes away.</p><h4>Use case 4: a queue where each push wakes one waiter</h4><p>This is where the pattern earns its keep, and it’s genuinely awkward without it:</p><pre>const waiters = [];<br>const items = [];<br>function push(value) {<br> const waiter = waiters.shift();<br> if (waiter) waiter.resolve(value);<br> else items.push(value);<br>}<br>function pull() {<br> if (items.length) return Promise.resolve(items.shift());<br> const deferred = Promise.withResolvers();<br> waiters.push(deferred);<br> return deferred.promise;<br>}</pre><p>I called `pull()` twice before anything was pushed, then pushed `”one”` and `”two”`. Both awaiting calls resolved, in order. Storing the whole deferred object in the array is what makes this readable with the old pattern you’re pushing `{ resolve, reject }` objects you assembled by hand.</p><h4>Use case 5: a deadline on something that isn’t a fetch</h4><p>Ties to the last piece in this series:</p><pre>const { promise, resolve, reject } = Promise.withResolvers();<br>const signal = AbortSignal.timeout(30);<br>signal.addEventListener(&quot;abort&quot;, () =&gt; reject(signal.reason));</pre><p>With nothing ever calling `resolve`, the promise rejected with `TimeoutError`. That’s a cancellable wait in four lines, and it gives you the same error name you’d get from a timed-out `fetch`.</p><h4>Settling behaviour, measured</h4><p>Worth knowing precisely, because the rules are forgiving in a way that can hide bugs.</p><p>| What I did | Result |<br>| — -| — -|<br>| `resolve(“first”); resolve(“second”)` | `”first”` |<br>| `resolve(“ok”); reject(new Error(…))` | resolved with `”ok”` |<br>| `resolve(Promise.resolve(“inner”))` | `”inner”` |<br>| Never call either | stays pending forever |</p><p>The first two are no-ops rather than errors. A promise settles once and later calls are ignored silently which is good for the queue pattern, where a race between two code paths calling `resolve` is harmless, and bad when you expected the second call to do something.</p><p>The third one is the adoption rule: resolving with a promise waits for it rather than wrapping it.</p><p>The fourth has no error either. I raced a never-resolved promise against a 50ms timer and got `”still pending”`. A deferred nobody settles doesn’t warn, doesn’t reject, and doesn’t get collected while anything still holds `resolve` it just stops. That’s the leak to watch for, and it’s the same leak the old pattern had.</p><h4>Browser support</h4><p>`web-features` 3.50.0 lists `Promise.withResolvers()` as Baseline <strong>widely available since 5 September 2026.</strong></p><p>- Chrome / Edge 119+<br>- Firefox 121+<br>- Safari 17.4+</p><p>Also in Node since 22.0, and in Deno and Bun. I ran every example in Chrome 158, the only build in my environment, so Firefox and Safari support comes from the data rather than my own testing.</p><h4>Gotchas</h4><p><strong>It returns a plain object, not a class.</strong> `{ promise, resolve, reject }`, three own properties, nothing else. There’s no `.settled` flag, no `.state`. If you need to know whether it’s been resolved, track that yourself.</p><p><strong>Destructuring loses the connection.</strong> Once you pull `resolve` out, nothing ties it back to its promise for a reader. For deferreds that live in a data structure or on an instance, keep the object whole.</p><p><strong>Silent double-settle.</strong> Measured above. If two paths can both settle the same deferred and you care which won, the API won’t tell you.</p><p><strong>A pending deferred holds everything it closed over.</strong> Including, usually, the thing you were waiting for. In a queue or a cache of deferreds, make sure failures settle them rather than dropping them on the floor.</p><p><strong>Not a replacement for `new Promise()`.</strong> When the work genuinely belongs inside the executor you start it, it finishes, you resolve the executor is the right shape and its throw-to-reject behaviour is the right behaviour. `withResolvers()` is for when the settling happens elsewhere.</p><p><strong>Polyfilling is three lines</strong> if you still need to support something older, and it’s one of the rare cases where the polyfill is uncontroversial:</p><pre>Promise.withResolvers ??= function () {<br> let resolve, reject;<br> const promise = new Promise((res, rej) =&gt; { resolve = res; reject = rej; });<br> return { promise, resolve, reject };<br>};</pre><p><strong>I didn’t test everything.</strong> I didn’t check behaviour under `Promise` subclassing, in Workers, or with unhandled-rejection reporting across realms.</p><h4>How to think about this right now</h4><p>Search your codebase for `let resolve`. Every hit is this, and every one is a mechanical replacement.</p><p>The ones worth looking at more closely are any where something other than an assignment crept into the executor. That’s the case where you’re not just shortening code, you’re moving a potential error back out into the open.</p><p>If you maintain a queue, a lock, a connection pool, or anything with a list of things waiting, the deferred-object-in-an-array pattern gets substantially more readable, because the object now has a name and a shape instead of being something you assembled by hand four lines earlier.</p><p>And if you’ve been avoiding the deferred pattern because those five lines looked like a smell they did look like a smell, and that was the language’s fault rather than yours. It’s one line now, and it reads like what it does.</p><p><em>This is part of my series on practical web development in 2026. Next: `Array.fromAsync()`, and the for-await loop you keep writing by hand.</em></p><img src=\"https://medium.com/_/stat?event=post.clientViewed&referrerSource=full_rss&postId=ec76e3b8d216\" width=\"1\" height=\"1\" alt=\"\"><hr><p><a href=\"https://levelup.gitconnected.com/javascript-has-a-deferred-promise-now-most-developers-still-write-those-five-lines-ec76e3b8d216\">JavaScript Has a Deferred Promise Now. Most Developers Still Write Those Five Lines.</a> was originally published in <a href=\"https://levelup.gitconnected.com\">Level Up Coding</a> on Medium, where people are continuing the conversation by highlighting and responding to this story.</p>",
+    "date": "2026-12-22T22:21:26.000Z",
+    "url": "https://levelup.gitconnected.com/javascript-has-a-deferred-promise-now-most-developers-still-write-those-five-lines-ec76e3b8d216?source=rss----5517fd7b58a6---4"
+  },
+  {
+    "publisherId": "levelup",
+    "publisherName": "Level Up Coding",
+    "specTitle": "코딩 튜토리얼",
+    "categories": [
+      "frontend"
+    ],
+    "specUrl": "https://levelup.gitconnected.com/feed",
+    "title": "A Microsoft Engineering Leader Is Leaving the Company.",
+    "partialText": "<div class=\"medium-feed-item\"><p class=\"medium-feed-image\"><a href=\"https://levelup.gitconnected.com/a-microsoft-engineering-leader-is-leaving-the-company-c9b1a87fd551?source=rss----5517fd7b58a6---4\"><img src=\"https://cdn-images-1.medium.com/max/2600/0*9v1JBxtNB8cJP3Zz\" width=\"8192\"></a></p><p class=\"medium-feed-snippet\">Some of the AI tools his engineers use are remarkably effective. Others have been abandoned. And an unexpected category of work is&#x2026;</p><p class=\"medium-feed-link\"><a href=\"https://levelup.gitconnected.com/a-microsoft-engineering-leader-is-leaving-the-company-c9b1a87fd551?source=rss----5517fd7b58a6---4\">Continue reading on Level Up Coding »</a></p></div>",
+    "date": "2026-12-22T22:21:15.000Z",
+    "url": "https://levelup.gitconnected.com/a-microsoft-engineering-leader-is-leaving-the-company-c9b1a87fd551?source=rss----5517fd7b58a6---4"
+  },
+  {
+    "publisherId": "levelup",
+    "publisherName": "Level Up Coding",
+    "specTitle": "코딩 튜토리얼",
+    "categories": [
+      "frontend"
+    ],
+    "specUrl": "https://levelup.gitconnected.com/feed",
+    "title": "How to Add ML-KEM Post-Quantum Key Exchange to a Python App With liboqs",
+    "partialText": "<div class=\"medium-feed-item\"><p class=\"medium-feed-image\"><a href=\"https://levelup.gitconnected.com/how-to-add-ml-kem-post-quantum-key-exchange-to-a-python-app-with-liboqs-230659a1b71d?source=rss----5517fd7b58a6---4\"><img src=\"https://cdn-images-1.medium.com/max/1800/0*IImolSTAwtztQyH0\" width=\"1800\"></a></p><p class=\"medium-feed-snippet\">FIPS 203 is final, the Python bindings work, and a hybrid X25519 plus ML-KEM-768 exchange takes fewer lines than most developers expect.</p><p class=\"medium-feed-link\"><a href=\"https://levelup.gitconnected.com/how-to-add-ml-kem-post-quantum-key-exchange-to-a-python-app-with-liboqs-230659a1b71d?source=rss----5517fd7b58a6---4\">Continue reading on Level Up Coding »</a></p></div>",
+    "date": "2026-12-22T22:21:02.000Z",
+    "url": "https://levelup.gitconnected.com/how-to-add-ml-kem-post-quantum-key-exchange-to-a-python-app-with-liboqs-230659a1b71d?source=rss----5517fd7b58a6---4"
+  },
+  {
+    "publisherId": "levelup",
+    "publisherName": "Level Up Coding",
+    "specTitle": "코딩 튜토리얼",
+    "categories": [
+      "frontend"
+    ],
+    "specUrl": "https://levelup.gitconnected.com/feed",
+    "title": "How to Store Passwords in 2027 With Argon2id and the Settings OWASP Recommends",
+    "partialText": "<div class=\"medium-feed-item\"><p class=\"medium-feed-image\"><a href=\"https://levelup.gitconnected.com/how-to-store-passwords-in-2027-with-argon2id-and-the-settings-owasp-recommends-b2ed55c1465e?source=rss----5517fd7b58a6---4\"><img src=\"https://cdn-images-1.medium.com/max/1800/0*qGv0PZpExyThmw2m\" width=\"1800\"></a></p><p class=\"medium-feed-snippet\">Fast hashes still turn every breach into cracked passwords, and the right memory and iteration settings take one line of configuration.</p><p class=\"medium-feed-link\"><a href=\"https://levelup.gitconnected.com/how-to-store-passwords-in-2027-with-argon2id-and-the-settings-owasp-recommends-b2ed55c1465e?source=rss----5517fd7b58a6---4\">Continue reading on Level Up Coding »</a></p></div>",
+    "date": "2026-12-22T22:20:51.000Z",
+    "url": "https://levelup.gitconnected.com/how-to-store-passwords-in-2027-with-argon2id-and-the-settings-owasp-recommends-b2ed55c1465e?source=rss----5517fd7b58a6---4"
+  },
+  {
+    "publisherId": "levelup",
+    "publisherName": "Level Up Coding",
+    "specTitle": "코딩 튜토리얼",
+    "categories": [
+      "frontend"
+    ],
+    "specUrl": "https://levelup.gitconnected.com/feed",
+    "title": "How to Sign Your Git Commits and Releases With Sigstore So Nobody Can Impersonate You",
+    "partialText": "<div class=\"medium-feed-item\"><p class=\"medium-feed-image\"><a href=\"https://levelup.gitconnected.com/how-to-sign-your-git-commits-and-releases-with-sigstore-so-nobody-can-impersonate-you-547126d07367?source=rss----5517fd7b58a6---4\"><img src=\"https://cdn-images-1.medium.com/max/1800/0*N_xZ3MPiZlrHJHBK\" width=\"1800\"></a></p><p class=\"medium-feed-snippet\">Anyone can set git user.email to your address, and keyless signing with Sigstore and gitsign makes that forgery visible.</p><p class=\"medium-feed-link\"><a href=\"https://levelup.gitconnected.com/how-to-sign-your-git-commits-and-releases-with-sigstore-so-nobody-can-impersonate-you-547126d07367?source=rss----5517fd7b58a6---4\">Continue reading on Level Up Coding »</a></p></div>",
+    "date": "2026-12-22T22:20:39.000Z",
+    "url": "https://levelup.gitconnected.com/how-to-sign-your-git-commits-and-releases-with-sigstore-so-nobody-can-impersonate-you-547126d07367?source=rss----5517fd7b58a6---4"
+  },
+  {
+    "publisherId": "levelup",
+    "publisherName": "Level Up Coding",
+    "specTitle": "코딩 튜토리얼",
+    "categories": [
+      "frontend"
+    ],
+    "specUrl": "https://levelup.gitconnected.com/feed",
+    "title": "How to Migrate Code Signing to ML-DSA Without Breaking Your Release Pipeline",
+    "partialText": "<div class=\"medium-feed-item\"><p class=\"medium-feed-image\"><a href=\"https://levelup.gitconnected.com/how-to-migrate-code-signing-to-ml-dsa-without-breaking-your-release-pipeline-204eca689b67?source=rss----5517fd7b58a6---4\"><img src=\"https://cdn-images-1.medium.com/max/1800/0*88jWIvNV2r0pWxf7\" width=\"1800\"></a></p><p class=\"medium-feed-snippet\">CNSA 2.0 puts quantum-safe software signing first in line, and hybrid signatures let you add ML-DSA while older verifiers keep working.</p><p class=\"medium-feed-link\"><a href=\"https://levelup.gitconnected.com/how-to-migrate-code-signing-to-ml-dsa-without-breaking-your-release-pipeline-204eca689b67?source=rss----5517fd7b58a6---4\">Continue reading on Level Up Coding »</a></p></div>",
+    "date": "2026-12-22T22:20:28.000Z",
+    "url": "https://levelup.gitconnected.com/how-to-migrate-code-signing-to-ml-dsa-without-breaking-your-release-pipeline-204eca689b67?source=rss----5517fd7b58a6---4"
+  },
+  {
+    "publisherId": "levelup",
+    "publisherName": "Level Up Coding",
+    "specTitle": "코딩 튜토리얼",
+    "categories": [
+      "frontend"
+    ],
+    "specUrl": "https://levelup.gitconnected.com/feed",
+    "title": "10 Websites That Feel Illegal to Know (Part 6): The Whole Planet, Live",
+    "partialText": "<div class=\"medium-feed-item\"><p class=\"medium-feed-image\"><a href=\"https://levelup.gitconnected.com/10-websites-that-feel-illegal-to-know-part-6-the-whole-planet-live-16e0f56fb7aa?source=rss----5517fd7b58a6---4\"><img src=\"https://cdn-images-1.medium.com/max/2600/1*ZvgJReHH0VjfJX2eBhE3xA.png\" width=\"3200\"></a></p><p class=\"medium-feed-snippet\">Every plane in the sky. Every ship at sea. Lightning less than two seconds after it strikes. Free, legal, and I watched all of them this&#x2026;</p><p class=\"medium-feed-link\"><a href=\"https://levelup.gitconnected.com/10-websites-that-feel-illegal-to-know-part-6-the-whole-planet-live-16e0f56fb7aa?source=rss----5517fd7b58a6---4\">Continue reading on Level Up Coding »</a></p></div>",
+    "date": "2026-12-22T22:20:16.000Z",
+    "url": "https://levelup.gitconnected.com/10-websites-that-feel-illegal-to-know-part-6-the-whole-planet-live-16e0f56fb7aa?source=rss----5517fd7b58a6---4"
+  },
+  {
+    "publisherId": "levelup",
+    "publisherName": "Level Up Coding",
+    "specTitle": "코딩 튜토리얼",
+    "categories": [
+      "frontend"
+    ],
+    "specUrl": "https://levelup.gitconnected.com/feed",
+    "title": "The 8 Best AI Coding Tools for 2027 So You Don’t Fall Behind",
+    "partialText": "<div class=\"medium-feed-item\"><p class=\"medium-feed-image\"><a href=\"https://levelup.gitconnected.com/the-8-best-ai-coding-tools-for-2027-so-you-dont-fall-behind-00eb21274191?source=rss----5517fd7b58a6---4\"><img src=\"https://cdn-images-1.medium.com/max/1600/1*4Y8ygLppfjPf8lj5LMbHSQ.png\" width=\"1600\"></a></p><p class=\"medium-feed-snippet\">You already have an agent. These 8 cut the time you spend checking its work, and all of them are free to start.</p><p class=\"medium-feed-link\"><a href=\"https://levelup.gitconnected.com/the-8-best-ai-coding-tools-for-2027-so-you-dont-fall-behind-00eb21274191?source=rss----5517fd7b58a6---4\">Continue reading on Level Up Coding »</a></p></div>",
+    "date": "2026-12-22T22:20:06.000Z",
+    "url": "https://levelup.gitconnected.com/the-8-best-ai-coding-tools-for-2027-so-you-dont-fall-behind-00eb21274191?source=rss----5517fd7b58a6---4"
+  }
+]
